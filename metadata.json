@@ -1,0 +1,6 @@
+{
+  "name": "铁纪 IronLog",
+  "description": "专为健身房力量训练与增肌塑形打造的本地健身管理应用，集每周分化训练排期、交互式生物力学动作动画导引与沉浸式跟练计时打卡于一体。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
