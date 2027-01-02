@@ -85,8 +85,23 @@ class GymMusicEngine {
   private isPlaying = false;
   private volume = 0.45;
   private muted = false;
+  private duckFactor = 1;
 
   private audioEl: HTMLAudioElement | null = null;
+
+  private getEffectiveVolume(): number {
+    return this.muted ? 0 : Math.max(0, Math.min(1, this.volume * this.duckFactor));
+  }
+
+  private applyGain(rampSeconds = 0.05): void {
+    const target = this.getEffectiveVolume();
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, rampSeconds);
+    }
+    if (this.audioEl) {
+      this.audioEl.volume = target;
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -105,11 +120,10 @@ class GymMusicEngine {
       compressor.release.setValueAtTime(0.18, this.ctx.currentTime);
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.getEffectiveVolume(), this.ctx.currentTime);
 
       compressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
-      this.masterGain = this.masterGain;
       this.compressorNode = compressor;
 
       // Pre-generate 1s white noise buffer for crisp percussion
@@ -137,30 +151,18 @@ class GymMusicEngine {
 
   public setVolume(vol: number): void {
     this.volume = Math.max(0, Math.min(1, vol));
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(
-        this.muted ? 0 : this.volume,
-        this.ctx.currentTime,
-        0.04
-      );
-    }
-    if (this.audioEl) {
-      this.audioEl.volume = this.muted ? 0 : this.volume;
-    }
+    this.applyGain(0.04);
   }
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(
-        this.muted ? 0 : this.volume,
-        this.ctx.currentTime,
-        0.03
-      );
-    }
-    if (this.audioEl) {
-      this.audioEl.volume = this.muted ? 0 : this.volume;
-    }
+    this.applyGain(0.03);
+  }
+
+  /** Smoothly lower background music while AI coach voice cues or timer chimes play */
+  public setDucking(active: boolean, factor = 0.2): void {
+    this.duckFactor = active ? Math.max(0.05, Math.min(1, factor)) : 1;
+    this.applyGain(active ? 0.06 : 0.14);
   }
 
   public setTrack(track: MusicTrack): void {
@@ -184,7 +186,7 @@ class GymMusicEngine {
       if (this.audioEl.src !== this.activeTrack.objectUrl) {
         this.audioEl.src = this.activeTrack.objectUrl;
       }
-      this.audioEl.volume = this.muted ? 0 : this.volume;
+      this.audioEl.volume = this.getEffectiveVolume();
       this.audioEl.play().catch(() => {
         this.isPlaying = false;
       });

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Dumbbell,
   Play,
+  Video,
   Wind,
   X,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ interface ExerciseGuideDrawerProps {
   onClose: () => void;
   days?: DayPlan[];
   onAddToDay?: (dayIndex: number, exercise: Exercise) => void;
+  onLaunchCoach?: (exercise: Exercise) => void;
 }
 
 export const ExerciseGuideDrawer: React.FC<ExerciseGuideDrawerProps> = ({
@@ -29,6 +31,7 @@ export const ExerciseGuideDrawer: React.FC<ExerciseGuideDrawerProps> = ({
   onClose,
   days,
   onAddToDay,
+  onLaunchCoach,
 }) => {
   const [visualMode, setVisualMode] = useState<'animation' | 'photo'>('animation');
   const [imgError, setImgError] = useState(false);
@@ -263,10 +266,10 @@ export const ExerciseGuideDrawer: React.FC<ExerciseGuideDrawerProps> = ({
           </section>
         </div>
 
-        {/* Sticky Footer: Quick Add to Schedule */}
-        {days && onAddToDay && (
+        {/* Sticky Footer: Quick Coach + Add to Schedule */}
+        {((days && onAddToDay) || onLaunchCoach) && (
           <div className="px-5 py-3.5 border-t border-white/8 bg-[#0D1117] shrink-0">
-            {showDayPicker ? (
+            {showDayPicker && days && onAddToDay ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs text-slate-300">
                   <span>选择要加入的训练日：</span>
@@ -290,7 +293,7 @@ export const ExerciseGuideDrawer: React.FC<ExerciseGuideDrawerProps> = ({
                           : 'bg-[#191F27] text-slate-300 hover:bg-[#222A35]'
                       }`}
                     >
-                      {d.dayLabel}
+                      {d.dayLabel.replace('周', '')}
                     </button>
                   ))}
                 </div>
@@ -303,14 +306,28 @@ export const ExerciseGuideDrawer: React.FC<ExerciseGuideDrawerProps> = ({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setShowDayPicker(true)}
-                className="w-full min-h-[44px] rounded-lg bg-[#C6F600] text-[#090B0E] text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#D4FF26] transition-colors cursor-pointer"
-              >
-                <CalendarPlus className="w-4 h-4" />
-                <span>一键加入到本周训练日程</span>
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {onLaunchCoach && (
+                  <button
+                    type="button"
+                    onClick={() => onLaunchCoach(exercise)}
+                    className="min-h-[44px] px-4 rounded-lg bg-[#191F27] border border-white/12 text-white text-sm font-semibold flex items-center justify-center gap-2 hover:border-[#C6F600]/50 hover:text-[#C6F600] transition-colors cursor-pointer"
+                  >
+                    <Video className="w-4 h-4 text-[#C6F600]" />
+                    <span>摄像头实时指导</span>
+                  </button>
+                )}
+                {days && onAddToDay && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDayPicker(true)}
+                    className="min-h-[44px] px-4 rounded-lg bg-[#C6F600] text-[#090B0E] text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#D4FF26] transition-colors cursor-pointer"
+                  >
+                    <CalendarPlus className="w-4 h-4" />
+                    <span>加入本周日程</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

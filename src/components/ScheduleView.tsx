@@ -2,17 +2,19 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   Calendar,
+  Camera,
   Coffee,
   Dumbbell,
   Edit3,
   Film,
   Layers,
   Play,
+  Video,
   X,
 } from 'lucide-react';
+import { useAthlete } from '../context/AthleteContext';
 import {
   EQUIPMENT_LABELS,
-  EXERCISE_MAP,
   HERO_GYM_IMAGE,
   MUSCLE_LABELS,
 } from '../data/exercises';
@@ -29,23 +31,28 @@ import { MuscleMiniPreview } from './MuscleMiniPreview';
 
 interface ScheduleViewProps {
   schedule: WeeklySchedule;
+  exerciseMap: Record<string, Exercise>;
   activeSession: ActiveSession | null;
   onStartDayWorkout: (day: DayPlan) => void;
   onResumeWorkout: () => void;
   onEditDay: (day: DayPlan) => void;
   onApplyTemplate: (template: SplitTemplate) => void;
   onInspectExercise: (exercise: Exercise) => void;
+  onLaunchCoach: (exercise: Exercise) => void;
 }
 
 export const ScheduleView: React.FC<ScheduleViewProps> = ({
   schedule,
+  exerciseMap,
   activeSession,
   onStartDayWorkout,
   onResumeWorkout,
   onEditDay,
   onApplyTemplate,
   onInspectExercise,
+  onLaunchCoach,
 }) => {
+  const { profile, realPhysique, onOpenProfileModal } = useAthlete();
   const todayIdx = getTodayDayIndex();
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(todayIdx);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
@@ -79,48 +86,48 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   };
 
   return (
-    <div className="space-y-8">
-      {/* Hero Focus Banner — 2-Column Balanced Split */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7 rounded-2xl bg-[#12161C] border border-white/8 p-6 sm:p-8 flex flex-col justify-between gap-6">
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+    <div className="space-y-6 sm:space-y-8">
+      {/* Hero Focus Banner — Streamlined on Mobile, 2-Column Balanced Split on Desktop */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
+        <div className="lg:col-span-7 rounded-2xl bg-[#12161C] border border-white/8 p-5 sm:p-7 flex flex-col justify-between gap-5">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
               <span>{schedule.templateName}</span>
               <span aria-hidden="true">·</span>
               <span>今日（{todayPlan.dayLabel}）</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">
-                本周 {trainingDaysCount} 练 / {weeklyTotalSets} 总组数
+                本周 {trainingDaysCount} 练 / {weeklyTotalSets} 组
               </span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
+            <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
               {todayPlan.isRestDay ? '今日为恢复休息日' : todayPlan.title}
             </h1>
 
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
               {todayPlan.focusSummary ||
                 (todayPlan.isRestDay
-                  ? '肌纤维在休息中完成超量恢复，建议保证优质蛋白与充足睡眠，或选择其他训练日加练。'
-                  : '专注标准轨迹与渐进超负荷，每组记录重量与次数，稳步突破个人纪录。')}
+                  ? '肌纤维在休息中完成超量恢复，建议保证优质蛋白与充足睡眠。'
+                  : '专注标准轨迹与渐进超负荷，每组记录重量与次数。')}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {activeSession ? (
               <button
                 type="button"
                 onClick={onResumeWorkout}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#C6F600] text-[#090B0E] text-sm font-bold flex items-center gap-2 hover:bg-[#D4FF26] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#C6F600] text-[#090B0E] text-sm font-bold flex items-center gap-2 hover:bg-[#D4FF26] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>继续进行中的训练（{activeSession.title}）</span>
+                <span>继续训练（{activeSession.title}）</span>
               </button>
             ) : !todayPlan.isRestDay && todayPlan.exercises.length > 0 ? (
               <button
                 type="button"
                 onClick={() => onStartDayWorkout(todayPlan)}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#C6F600] text-[#090B0E] text-sm font-bold flex items-center gap-2 hover:bg-[#D4FF26] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#C6F600] text-[#090B0E] text-sm font-bold flex items-center gap-2 hover:bg-[#D4FF26] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>开始今日训练</span>
@@ -129,26 +136,48 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <button
                 type="button"
                 onClick={() => onEditDay(todayPlan)}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#C6F600] text-[#090B0E] text-sm font-bold flex items-center gap-2 hover:bg-[#D4FF26] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#C6F600] text-[#090B0E] text-sm font-bold flex items-center gap-2 hover:bg-[#D4FF26] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Edit3 className="w-4 h-4" />
-                <span>为今日安排训练动作</span>
+                <span>安排今日动作</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={() => setShowTemplateModal(true)}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-[#191F27] border border-white/10 text-slate-200 text-sm font-medium flex items-center gap-2 hover:border-white/20 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#191F27] border border-white/10 text-slate-200 text-sm font-medium flex items-center gap-2 hover:border-white/20 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
             >
               <Layers className="w-4 h-4 text-slate-400" />
-              <span>切换分化模板</span>
+              <span>切换模板</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenProfileModal}
+              className="min-h-[46px] px-3.5 py-2 rounded-xl bg-[#191F27] border border-white/10 hover:border-[#C6F600]/45 text-slate-200 hover:text-white text-xs sm:text-sm font-medium flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {profile.avatarDataUrl ? (
+                <img
+                  src={profile.avatarDataUrl}
+                  alt="个人示范头像"
+                  className="w-6 h-6 rounded-full object-cover border border-[#C6F600]/70 shrink-0"
+                />
+              ) : (
+                <Camera className="w-4 h-4 text-[#C6F600] shrink-0" />
+              )}
+              <span>
+                {profile.avatarDataUrl ? '专属替身' : '导入本人替身'}
+              </span>
+              <span className="font-mono tabular-nums text-[11px] font-bold text-[#C6F600]">
+                Lv.{realPhysique.levelNumber}
+              </span>
             </button>
           </div>
         </div>
 
-        {/* Hero Visual Anchor */}
-        <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-white/8 bg-[#12161C] min-h-[220px]">
+        {/* Hero Visual Anchor (shown on tablet/desktop to keep mobile first screen focused on actions) */}
+        <div className="hidden md:block lg:col-span-5 relative rounded-2xl overflow-hidden border border-white/8 bg-[#12161C] min-h-[210px]">
           {!heroImgFailed ? (
             <>
               <img
@@ -184,55 +213,67 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         </div>
       </section>
 
-      {/* Weekly 7-Day Selector */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-2xl font-bold text-white tracking-tight">每周分化排期</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              点击任意一天查看动作明细、预览生物力学动画或编辑计划
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums">
-            <Calendar className="w-4 h-4 text-slate-500" />
-            <span>本地自动保存 · 无需登录</span>
+      {/* Weekly 7-Day Selector — Zero Horizontal Overflow on Mobile */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg sm:text-2xl font-bold text-white tracking-tight">每周分化排期</h2>
+          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-400 font-mono tabular-nums">
+            <Calendar className="w-3.5 h-3.5 text-slate-500" />
+            <span>本地自动保存</span>
           </div>
         </div>
 
-        {/* 7-day responsive strip: horizontal scroll on small phones, 7 equal columns on md+ */}
-        <div className="grid grid-cols-7 gap-2 overflow-x-auto pb-1">
+        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
           {schedule.days.map((day) => {
             const isSelected = day.dayIndex === selectedDay.dayIndex;
             const isToday = day.dayIndex === todayIdx;
             const daySets = day.exercises.reduce((s, e) => s + e.sets, 0);
+            const mobileChar = day.dayLabel.replace('周', '');
 
             return (
               <button
                 key={day.dayIndex}
                 type="button"
                 onClick={() => setSelectedDayIdx(day.dayIndex)}
-                className={`min-w-[88px] sm:min-w-0 min-h-[84px] p-3 rounded-xl border text-left transition-colors flex flex-col justify-between cursor-pointer ${
+                className={`min-h-[64px] md:min-h-[84px] p-1.5 sm:p-3 rounded-xl border text-center md:text-left transition-colors flex flex-col justify-between items-center md:items-stretch cursor-pointer ${
                   isSelected
                     ? 'bg-[#191F27] border-[#C6F600]'
                     : 'bg-[#12161C] border-white/8 hover:border-white/20'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1">
+                <div className="w-full flex items-center justify-center md:justify-between gap-1">
                   <span
-                    className={`text-sm font-bold whitespace-nowrap ${
+                    className={`text-xs sm:text-sm font-bold whitespace-nowrap ${
                       isSelected ? 'text-[#C6F600]' : 'text-white'
                     }`}
                   >
-                    {day.dayLabel}
+                    <span className="md:hidden">{mobileChar}</span>
+                    <span className="hidden md:inline">{day.dayLabel}</span>
                   </span>
                   {isToday && (
-                    <span className="text-[11px] font-medium text-[#C6F600] whitespace-nowrap">
+                    <span className="hidden md:inline text-[11px] font-medium text-[#C6F600] whitespace-nowrap">
                       今日
                     </span>
                   )}
                 </div>
 
-                <div className="mt-2">
+                {/* Mobile compact indicator */}
+                <div className="md:hidden mt-1 text-center">
+                  <div
+                    className={`text-[10px] font-medium leading-tight ${
+                      isToday
+                        ? 'text-[#C6F600]'
+                        : day.isRestDay
+                          ? 'text-slate-500'
+                          : 'text-slate-300'
+                    }`}
+                  >
+                    {isToday ? '今日' : day.isRestDay ? '休' : `${day.exercises.length}项`}
+                  </div>
+                </div>
+
+                {/* Desktop rich summary */}
+                <div className="hidden md:block mt-2">
                   <div
                     className={`text-xs font-medium truncate ${
                       day.isRestDay ? 'text-slate-500' : 'text-slate-200'
@@ -311,7 +352,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               <p className="text-sm text-slate-400 leading-relaxed">
                 {selectedDay.isRestDay
                   ? '建议进行 15–20 分钟筋膜放松或低强度步行，补充每公斤体重 1.6–2.0g 优质蛋白。'
-                  : '点击下方按钮从 24 项标准力量动作库中添加你的训练组合。'}
+                  : '点击下方按钮从 28+ 项标准与自定义力量动作库中添加你的训练组合。'}
               </p>
             </div>
             <button
@@ -325,7 +366,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         ) : (
           <div className="divide-y divide-white/6">
             {selectedDay.exercises.map((item, idx) => {
-              const ex = EXERCISE_MAP[item.exerciseId];
+              const ex = exerciseMap[item.exerciseId];
               if (!ex) return null;
 
               return (
@@ -363,26 +404,35 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-4 pl-10 sm:pl-0 shrink-0">
-                    <div className="flex items-center gap-4 font-mono tabular-nums text-xs">
-                      <div className="text-right">
-                        <div className="text-white font-semibold">
-                          {item.sets} 组 × {item.targetReps}
-                        </div>
-                        <div className="text-slate-400">
-                          {item.targetWeight > 0 ? `参考 ${item.targetWeight}kg` : '自重'} · 休 {item.restSeconds}s
-                        </div>
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5 pl-10 sm:pl-0 shrink-0">
+                    <div className="font-mono tabular-nums text-xs text-left sm:text-right mr-1">
+                      <div className="text-white font-semibold">
+                        {item.sets} 组 × {item.targetReps}
+                      </div>
+                      <div className="text-slate-400">
+                        {item.targetWeight > 0 ? `${item.targetWeight}kg` : '自重'} · 休 {item.restSeconds}s
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onInspectExercise(ex)}
-                      className="min-h-[40px] px-3 py-2 rounded-lg bg-[#191F27] border border-white/10 text-xs font-medium text-slate-200 hover:text-[#C6F600] hover:border-[#C6F600]/40 flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      <Film className="w-3.5 h-3.5" />
-                      <span>动画规范</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onInspectExercise(ex)}
+                        className="min-h-[40px] px-3 py-2 rounded-lg bg-[#191F27] border border-white/10 text-xs font-medium text-slate-200 hover:text-[#C6F600] hover:border-[#C6F600]/40 flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Film className="w-3.5 h-3.5" />
+                        <span>动画</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onLaunchCoach(ex)}
+                        className="min-h-[40px] px-3 py-2 rounded-lg bg-[#191F27] border border-white/10 text-xs font-medium text-slate-200 hover:text-[#C6F600] hover:border-[#C6F600]/40 flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                        title="开启摄像头实时动作指导"
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                        <span>私教</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

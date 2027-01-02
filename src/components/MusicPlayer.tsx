@@ -13,6 +13,9 @@ import {
 import { BUILTIN_TRACKS, gymMusicEngine, MusicTrack } from '../utils/musicEngine';
 
 interface MusicPlayerProps {
+  expanded: boolean;
+  onExpandedChange: (next: boolean) => void;
+  onPlayingChange?: (playing: boolean) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -39,7 +42,12 @@ function loadMusicPref(): MusicPref {
   return { volume: 0.45, trackId: BUILTIN_TRACKS[0].id };
 }
 
-export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
+export const MusicPlayer: React.FC<MusicPlayerProps> = ({
+  expanded,
+  onExpandedChange,
+  onPlayingChange,
+  onNotify,
+}) => {
   const initialPref = useRef<MusicPref>(loadMusicPref());
 
   const [tracks, setTracks] = useState<MusicTrack[]>(BUILTIN_TRACKS);
@@ -50,7 +58,6 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(initialPref.current.volume);
   const [muted, setMuted] = useState(false);
-  const [expanded, setExpanded] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const customUrlsRef = useRef<string[]>([]);
@@ -60,7 +67,11 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
   useEffect(() => {
     gymMusicEngine.setVolume(volume);
     gymMusicEngine.setTrack(currentTrack);
-  }, []); // initial sync
+  }, []);
+
+  useEffect(() => {
+    onPlayingChange?.(isPlaying);
+  }, [isPlaying, onPlayingChange]);
 
   useEffect(() => {
     try {
@@ -149,7 +160,7 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
   };
 
   return (
-    <div className="fixed bottom-[68px] md:bottom-5 right-4 md:right-auto md:left-6 z-40">
+    <>
       <input
         ref={fileInputRef}
         type="file"
@@ -158,21 +169,33 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
         className="hidden"
       />
 
+      {/* Mobile click-away backdrop when music panel is open */}
+      {expanded && (
+        <div
+          className="md:hidden fixed inset-0 z-30 bg-black/45"
+          onClick={() => onExpandedChange(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Expanded panel: opens from mobile top-right header; opens from desktop bottom-right dock */}
       {expanded ? (
         <div
           role="region"
           aria-label="训练背景音乐控制台"
-          className="w-[310px] sm:w-[332px] rounded-2xl bg-[#12161C]/96 backdrop-blur-md border border-white/12 shadow-2xl overflow-hidden"
+          className="fixed top-16 right-3 left-3 sm:left-auto sm:w-[332px] md:top-auto md:bottom-5 md:right-6 z-40 rounded-2xl bg-[#12161C]/96 backdrop-blur-md border border-white/12 shadow-2xl overflow-hidden"
         >
           {/* Panel Header */}
           <div className="px-4 py-3 border-b border-white/8 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Music className="w-4 h-4 text-[#C6F600] shrink-0" />
-              <span className="text-xs font-semibold text-white truncate">训练背景音乐</span>
+              <span className="text-xs font-semibold text-white truncate">
+                训练背景音乐（语音自动避让）
+              </span>
             </div>
             <button
               type="button"
-              onClick={() => setExpanded(false)}
+              onClick={() => onExpandedChange(false)}
               aria-label="收起音乐面板"
               className="min-w-[34px] min-h-[34px] rounded-lg bg-[#191F27] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
             >
@@ -291,8 +314,8 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
           </div>
         </div>
       ) : (
-        /* Compact Docked Mini Controller */
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#12161C]/95 backdrop-blur-md border border-white/12 shadow-xl">
+        /* Desktop-only Compact Docked Mini Controller (mobile uses header trigger so zero bottom overlap) */
+        <div className="hidden md:flex fixed bottom-5 right-6 z-40 items-center gap-1 p-1 rounded-xl bg-[#12161C]/95 backdrop-blur-md border border-white/12 shadow-xl">
           <button
             type="button"
             onClick={handleTogglePlay}
@@ -312,10 +335,9 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
 
           <button
             type="button"
-            onClick={() => setExpanded(true)}
+            onClick={() => onExpandedChange(true)}
             className="min-h-[40px] px-2.5 pr-3 rounded-lg hover:bg-white/[0.04] flex items-center gap-2 text-left transition-colors cursor-pointer"
           >
-            {/* Subtle 3-bar equalizer visual */}
             <span className="flex items-end gap-[2px] h-3.5 w-3.5 shrink-0" aria-hidden="true">
               <span
                 className={`w-[3px] rounded-xs bg-[#C6F600] transition-transform duration-200 ${
@@ -336,7 +358,7 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
                 style={{ animationDuration: '0.75s', animationDelay: '0.28s' }}
               />
             </span>
-            <div className="hidden sm:block max-w-[136px]">
+            <div className="max-w-[136px]">
               <div className="text-xs font-semibold text-white truncate">
                 {currentTrack.title.split('·')[0].trim()}
               </div>
@@ -344,12 +366,9 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ onNotify }) => {
                 {isPlaying ? '播放中 · 点击切歌' : '背景音乐 · 已暂停'}
               </div>
             </div>
-            <span className="sm:hidden text-xs font-semibold text-slate-200 whitespace-nowrap">
-              音乐
-            </span>
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 };

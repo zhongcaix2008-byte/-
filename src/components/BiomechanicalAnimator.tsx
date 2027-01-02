@@ -1,13 +1,53 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Eye, EyeOff, Pause, Play } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Eye, EyeOff, Pause, Play, User } from 'lucide-react';
+import { useAthlete } from '../context/AthleteContext';
 import { AnimationPattern, Exercise } from '../types/fitness';
 
 interface BiomechanicalAnimatorProps {
   exercise: Exercise;
   compact?: boolean;
+  hideAvatarButton?: boolean;
 }
 
 type StageKey = 'start' | 'mid' | 'peak';
+
+interface RenderAppearance {
+  avatarDataUrl?: string;
+  muscleScale: number;
+  torsoScale: number;
+  definition: number;
+  skinGradUrl: string;
+  skinDarkGradUrl: string;
+  clipPrefix: string;
+}
+
+let activeAppearance: RenderAppearance = {
+  avatarDataUrl: undefined,
+  muscleScale: 1,
+  torsoScale: 1,
+  definition: 0.5,
+  skinGradUrl: 'url(#bodySkinGrad)',
+  skinDarkGradUrl: 'url(#bodySkinDarkGrad)',
+  clipPrefix: 'anim',
+};
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length !== 6) return [204, 160, 125];
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return [204, 160, 125];
+  return [r, g, b];
+}
+
+function shadeHex(hex: string, factor: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const nr = Math.max(12, Math.min(248, Math.round(r * factor)));
+  const ng = Math.max(12, Math.min(248, Math.round(g * factor)));
+  const nb = Math.max(12, Math.min(248, Math.round(b * factor)));
+  return `#${[nr, ng, nb].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
 
 interface Vec2 {
   x: number;
@@ -66,6 +106,12 @@ function buildSculptedLimbPath(
   bulgeLeft: number,
   bulgeRight: number
 ): string {
+  const ms = 1 + (activeAppearance.muscleScale - 1) * 0.72;
+  const rs = rStart * ms;
+  const re = rEnd * ms;
+  const bl = bulgeLeft * activeAppearance.muscleScale;
+  const br = bulgeRight * activeAppearance.muscleScale;
+
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
@@ -75,18 +121,18 @@ function buildSculptedLimbPath(
   const nx = -uy;
   const ny = ux;
 
-  const aL = { x: a.x + nx * rStart, y: a.y + ny * rStart };
-  const aR = { x: a.x - nx * rStart, y: a.y - ny * rStart };
-  const bL = { x: b.x + nx * rEnd, y: b.y + ny * rEnd };
-  const bR = { x: b.x - nx * rEnd, y: b.y - ny * rEnd };
+  const aL = { x: a.x + nx * rs, y: a.y + ny * rs };
+  const aR = { x: a.x - nx * rs, y: a.y - ny * rs };
+  const bL = { x: b.x + nx * re, y: b.y + ny * re };
+  const bR = { x: b.x - nx * re, y: b.y - ny * re };
 
   const mid = lerpVec(a, b, bellyPos);
-  const ctrlL = { x: mid.x + nx * (lerp(rStart, rEnd, bellyPos) + bulgeLeft), y: mid.y + ny * (lerp(rStart, rEnd, bellyPos) + bulgeLeft) };
-  const ctrlR = { x: mid.x - nx * (lerp(rStart, rEnd, bellyPos) + bulgeRight), y: mid.y - ny * (lerp(rStart, rEnd, bellyPos) + bulgeRight) };
+  const ctrlL = { x: mid.x + nx * (lerp(rs, re, bellyPos) + bl), y: mid.y + ny * (lerp(rs, re, bellyPos) + bl) };
+  const ctrlR = { x: mid.x - nx * (lerp(rs, re, bellyPos) + br), y: mid.y - ny * (lerp(rs, re, bellyPos) + br) };
 
   // Rounded caps at ends
-  const capA = { x: a.x - ux * (rStart * 0.7), y: a.y - uy * (rStart * 0.7) };
-  const capB = { x: b.x + ux * (rEnd * 0.7), y: b.y + uy * (rEnd * 0.7) };
+  const capA = { x: a.x - ux * (rs * 0.7), y: a.y - uy * (rs * 0.7) };
+  const capB = { x: b.x + ux * (re * 0.7), y: b.y + uy * (re * 0.7) };
 
   return [
     `M ${aL.x.toFixed(1)} ${aL.y.toFixed(1)}`,
@@ -152,7 +198,7 @@ function buildMuscleOverlay(
   return { bodyPath, fibers };
 }
 
-/** Realistic side-profile athletic head + jawline + neck */
+/** Realistic side-profile athletic head + jawline + neck (or user camera avatar) */
 function SculptedHeadSide({
   pos,
   facing = 1,
@@ -162,64 +208,114 @@ function SculptedHeadSide({
   facing?: 1 | -1;
   angleDeg?: number;
 }) {
+  const { avatarDataUrl, skinGradUrl, clipPrefix } = activeAppearance;
+  const clipId = `${clipPrefix}-head-side`;
+
   return (
     <g transform={`translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}) rotate(${angleDeg}) scale(${facing}, 1)`}>
       {/* Neck sternocleidomastoid */}
       <path
         d="M -6 8 L 5 7 L 7 19 L -7 19 Z"
-        fill="url(#bodySkinGrad)"
+        fill={skinGradUrl}
         stroke="#475569"
         strokeWidth="1"
       />
-      {/* Cranium + brow + nose + jaw */}
-      <path
-        d="M -11 -2 C -12 -12 -3 -16 5 -14 C 11 -12 12 -6 12 -2 L 14 2 L 11 4 L 11 8 C 9 11 4 12 -1 11 L -7 9 C -10 7 -11 3 -11 -2 Z"
-        fill="url(#bodySkinGrad)"
-        stroke="#64748B"
-        strokeWidth="1.15"
-      />
-      {/* Athletic short hair contour */}
-      <path
-        d="M -11 -2 C -12 -12 -3 -16 6 -14 C 9 -13 11 -10 10 -8 C 4 -10 -4 -8 -7 -2 C -8 1 -9 3 -10 2 Z"
-        fill="#0F172A"
-        opacity="0.85"
-      />
-      {/* Subtle ear */}
-      <path d="M -2 0 C -4 0 -4 5 -1 5" fill="none" stroke="#64748B" strokeWidth="1" />
+      {avatarDataUrl ? (
+        <>
+          <defs>
+            <clipPath id={clipId}>
+              <circle cx="0.5" cy="-1.5" r="14" />
+            </clipPath>
+          </defs>
+          <circle cx="0.5" cy="-1.5" r="14.6" fill="#0F172A" stroke="#C6F600" strokeWidth="1.5" />
+          <image
+            href={avatarDataUrl}
+            x="-13.5"
+            y="-15.5"
+            width="28"
+            height="28"
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${clipId})`}
+          />
+        </>
+      ) : (
+        <>
+          {/* Cranium + brow + nose + jaw */}
+          <path
+            d="M -11 -2 C -12 -12 -3 -16 5 -14 C 11 -12 12 -6 12 -2 L 14 2 L 11 4 L 11 8 C 9 11 4 12 -1 11 L -7 9 C -10 7 -11 3 -11 -2 Z"
+            fill={skinGradUrl}
+            stroke="#64748B"
+            strokeWidth="1.15"
+          />
+          {/* Athletic short hair contour */}
+          <path
+            d="M -11 -2 C -12 -12 -3 -16 6 -14 C 9 -13 11 -10 10 -8 C 4 -10 -4 -8 -7 -2 C -8 1 -9 3 -10 2 Z"
+            fill="#0F172A"
+            opacity="0.85"
+          />
+          {/* Subtle ear */}
+          <path d="M -2 0 C -4 0 -4 5 -1 5" fill="none" stroke="#64748B" strokeWidth="1" />
+        </>
+      )}
     </g>
   );
 }
 
-/** Realistic front/back athletic head & neck */
+/** Realistic front/back athletic head & neck (renders user avatar on front views) */
 function SculptedHeadFront({ pos, isBack = false }: { pos: Vec2; isBack?: boolean }) {
+  const { avatarDataUrl, skinGradUrl, clipPrefix } = activeAppearance;
+  const clipId = `${clipPrefix}-head-front`;
+
   return (
     <g transform={`translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`}>
       {/* Neck & upper traps */}
       <path
         d="M -7 9 L 7 9 L 11 20 L -11 20 Z"
-        fill="url(#bodySkinGrad)"
+        fill={skinGradUrl}
         stroke="#475569"
         strokeWidth="1"
       />
-      {/* Sculpted head oval with jawline */}
-      <path
-        d="M -10 -3 C -10 -13 -5 -16 0 -16 C 5 -16 10 -13 10 -3 C 10 4 6 11 0 12 C -6 11 -10 4 -10 -3 Z"
-        fill="url(#bodySkinGrad)"
-        stroke="#64748B"
-        strokeWidth="1.15"
-      />
-      {isBack ? (
-        <path
-          d="M -10 -4 C -10 -13 -5 -16 0 -16 C 5 -16 10 -13 10 -4 C 10 1 7 4 0 4 C -7 4 -10 1 -10 -4 Z"
-          fill="#0F172A"
-          opacity="0.85"
-        />
+      {avatarDataUrl && !isBack ? (
+        <>
+          <defs>
+            <clipPath id={clipId}>
+              <circle cx="0" cy="-2" r="14" />
+            </clipPath>
+          </defs>
+          <circle cx="0" cy="-2" r="14.6" fill="#0F172A" stroke="#C6F600" strokeWidth="1.5" />
+          <image
+            href={avatarDataUrl}
+            x="-14"
+            y="-16"
+            width="28"
+            height="28"
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${clipId})`}
+          />
+        </>
       ) : (
-        <path
-          d="M -10 -4 C -10 -13 -5 -16 0 -16 C 5 -16 10 -13 10 -4 C 7 -9 -7 -9 -10 -4 Z"
-          fill="#0F172A"
-          opacity="0.85"
-        />
+        <>
+          {/* Sculpted head oval with jawline */}
+          <path
+            d="M -10 -3 C -10 -13 -5 -16 0 -16 C 5 -16 10 -13 10 -3 C 10 4 6 11 0 12 C -6 11 -10 4 -10 -3 Z"
+            fill={skinGradUrl}
+            stroke="#64748B"
+            strokeWidth="1.15"
+          />
+          {isBack ? (
+            <path
+              d="M -10 -4 C -10 -13 -5 -16 0 -16 C 5 -16 10 -13 10 -4 C 10 1 7 4 0 4 C -7 4 -10 1 -10 -4 Z"
+              fill="#0F172A"
+              opacity="0.85"
+            />
+          ) : (
+            <path
+              d="M -10 -4 C -10 -13 -5 -16 0 -16 C 5 -16 10 -13 10 -4 C 7 -9 -7 -9 -10 -4 Z"
+              fill="#0F172A"
+              opacity="0.85"
+            />
+          )}
+        </>
       )}
     </g>
   );
@@ -247,6 +343,7 @@ function buildSculptedTorsoSide(
   facing: 1 | -1,
   chestArch = 0
 ): string {
+  const ts = 1 + (activeAppearance.torsoScale - 1) * 0.78;
   const dx = shoulder.x - hip.x;
   const dy = shoulder.y - hip.y;
   const len = Math.hypot(dx, dy) || 1;
@@ -254,25 +351,25 @@ function buildSculptedTorsoSide(
   const nx = (-dy / len) * facing;
   const ny = (dx / len) * facing;
 
-  const hipFront = { x: hip.x + nx * 10, y: hip.y + ny * 10 };
-  const hipBack = { x: hip.x - nx * 13, y: hip.y - ny * 13 };
+  const hipFront = { x: hip.x + nx * (10 * ts), y: hip.y + ny * (10 * ts) };
+  const hipBack = { x: hip.x - nx * (13 * ts), y: hip.y - ny * (13 * ts) };
   const waistFront = {
-    x: lerp(hip.x, shoulder.x, 0.38) + nx * 10,
-    y: lerp(hip.y, shoulder.y, 0.38) + ny * 10,
+    x: lerp(hip.x, shoulder.x, 0.38) + nx * (9.8 * (1 + (ts - 1) * 0.35)),
+    y: lerp(hip.y, shoulder.y, 0.38) + ny * (9.8 * (1 + (ts - 1) * 0.35)),
   };
   const chestFront = {
-    x: lerp(hip.x, shoulder.x, 0.78) + nx * (15 + chestArch),
-    y: lerp(hip.y, shoulder.y, 0.78) + ny * (15 + chestArch),
+    x: lerp(hip.x, shoulder.x, 0.78) + nx * ((15 + chestArch) * ts),
+    y: lerp(hip.y, shoulder.y, 0.78) + ny * ((15 + chestArch) * ts),
   };
-  const shFront = { x: shoulder.x + nx * 9, y: shoulder.y + ny * 9 };
-  const shBack = { x: shoulder.x - nx * 11, y: shoulder.y - ny * 11 };
+  const shFront = { x: shoulder.x + nx * (9 * ts), y: shoulder.y + ny * (9 * ts) };
+  const shBack = { x: shoulder.x - nx * (11 * ts), y: shoulder.y - ny * (11 * ts) };
   const upperBack = {
-    x: lerp(hip.x, shoulder.x, 0.74) - nx * 13.5,
-    y: lerp(hip.y, shoulder.y, 0.74) - ny * 13.5,
+    x: lerp(hip.x, shoulder.x, 0.74) - nx * (13.5 * ts),
+    y: lerp(hip.y, shoulder.y, 0.74) - ny * (13.5 * ts),
   };
   const lowerBack = {
-    x: lerp(hip.x, shoulder.x, 0.34) - nx * 9,
-    y: lerp(hip.y, shoulder.y, 0.34) - ny * 9,
+    x: lerp(hip.x, shoulder.x, 0.34) - nx * (9 * (1 + (ts - 1) * 0.4)),
+    y: lerp(hip.y, shoulder.y, 0.34) - ny * (9 * (1 + (ts - 1) * 0.4)),
   };
 
   return [
@@ -299,12 +396,17 @@ function ActiveMusclePatch({
   intensity: number;
   filterId: string;
 }) {
+  const defBoost = 0.78 + activeAppearance.definition * 0.42;
   const fillColor = role === 'primary' ? '#C6F600' : '#F59E0B';
   const strokeColor = role === 'primary' ? '#ECFF99' : '#FCD34D';
-  const fillOpacity =
-    role === 'primary' ? 0.38 + intensity * 0.48 : 0.22 + intensity * 0.26;
-  const fiberOpacity =
-    role === 'primary' ? 0.45 + intensity * 0.5 : 0.25 + intensity * 0.3;
+  const fillOpacity = Math.min(
+    0.92,
+    (role === 'primary' ? 0.34 + intensity * 0.46 : 0.2 + intensity * 0.24) * defBoost
+  );
+  const fiberOpacity = Math.min(
+    1,
+    (role === 'primary' ? 0.38 + intensity * 0.52 : 0.22 + intensity * 0.3) * defBoost
+  );
 
   return (
     <g>
@@ -493,10 +595,12 @@ function renderPatternScene(
   p: number,
   tension: number,
   showLabels: boolean,
-  glowId: string
+  glowId: string,
+  appearance: RenderAppearance
 ) {
-  const skinFill = 'url(#bodySkinGrad)';
-  const skinBack = 'url(#bodySkinDarkGrad)';
+  activeAppearance = appearance;
+  const skinFill = appearance.skinGradUrl;
+  const skinBack = appearance.skinDarkGradUrl;
   const bodyEdge = '#64748B';
   const shortsFill = '#161E29';
   const equipmentStroke = '#94A3B8';
@@ -516,9 +620,9 @@ function renderPatternScene(
       const hand = lerpVec(handBottom, handTop, p);
       const elbow = solve2BoneIK(shoulder, hand, 46, 44, 1);
 
-      const pecOverlay = buildMuscleOverlay(shoulder, hip, 0.04, 0.42, 1, 7, 10 + p * 2.5);
-      const tricepOverlay = buildMuscleOverlay(shoulder, elbow, 0.14, 0.84, -1, 3.5, 5.5 + tension * 1.5);
-      const frontDeltOverlay = buildMuscleOverlay(shoulder, elbow, 0.0, 0.34, 1, 3.5, 5.5);
+      const pecOverlay = buildMuscleOverlay(shoulder, hip, 0.04, 0.44, -1, 7, 10 + p * 2.5);
+      const tricepOverlay = buildMuscleOverlay(shoulder, elbow, 0.14, 0.84, 1, 3.5, 5.5 + tension * 1.5);
+      const frontDeltOverlay = buildMuscleOverlay(shoulder, elbow, 0.0, 0.36, -1, 3.5, 5.5);
 
       return (
         <g>
@@ -604,8 +708,8 @@ function renderPatternScene(
       const hand = lerpVec(handBottom, handTop, p);
       const elbow = solve2BoneIK(shoulder, hand, 44, 42, 1);
 
-      const upperPec = buildMuscleOverlay(shoulder, hip, 0.02, 0.36, 1, 7, 9.5 + p * 2);
-      const tricep = buildMuscleOverlay(shoulder, elbow, 0.16, 0.82, -1, 3, 5 + tension * 1.4);
+      const upperPec = buildMuscleOverlay(shoulder, hip, 0.02, 0.38, -1, 7, 9.5 + p * 2);
+      const tricep = buildMuscleOverlay(shoulder, elbow, 0.16, 0.82, 1, 3, 5 + tension * 1.4);
 
       return (
         <g>
@@ -657,10 +761,11 @@ function renderPatternScene(
       // Sculpted Front-Facing Athletic Standing Cable Fly (dramatically shows paired chest contraction!)
       const leftSh = { x: 180, y: 92 };
       const rightSh = { x: 240, y: 92 };
-      const leftHand = lerpVec({ x: 102, y: 110 }, { x: 202, y: 134 }, p);
-      const rightHand = lerpVec({ x: 318, y: 110 }, { x: 218, y: 134 }, p);
-      const leftElbow = solve2BoneIK(leftSh, leftHand, 44, 42, -1);
-      const rightElbow = solve2BoneIK(rightSh, rightHand, 44, 42, 1);
+      const leftHand = lerpVec({ x: 100, y: 112 }, { x: 202, y: 134 }, p);
+      const rightHand = lerpVec({ x: 320, y: 112 }, { x: 218, y: 134 }, p);
+      // Natural foreshortened 3D hugging-arc elbow path (stays flared outside chest)
+      const leftElbow = lerpVec({ x: 138, y: 112 }, { x: 162, y: 128 }, p);
+      const rightElbow = lerpVec({ x: 282, y: 112 }, { x: 258, y: 128 }, p);
 
       const pecScale = 1 + p * 0.08;
       const pecOpacity = 0.4 + tension * 0.48;
@@ -752,6 +857,60 @@ function renderPatternScene(
       );
     }
 
+    case 'parallel_dips': {
+      // Sculpted side-view athlete on parallel bars with ~28 deg forward lean (chest focus)
+      const hand = { x: 196, y: 114 };
+      const shoulder = lerpVec({ x: 216, y: 108 }, { x: 200, y: 54 }, p);
+      const elbow = solve2BoneIK(shoulder, hand, 33, 33, 1);
+      const hip = lerpVec({ x: 184, y: 164 }, { x: 170, y: 112 }, p);
+      const knee = lerpVec({ x: 192, y: 202 }, { x: 178, y: 150 }, p);
+      const ankle = lerpVec({ x: 160, y: 210 }, { x: 146, y: 158 }, p);
+      const head = { x: shoulder.x + 14, y: shoulder.y - 18 };
+
+      const lowerPec = buildMuscleOverlay(hip, shoulder, 0.56, 0.94, 1, 6, 9 + tension * 2.2);
+      const tricepOverlay = buildMuscleOverlay(shoulder, elbow, 0.14, 0.86, 1, 3.5, 5.5 + tension * 1.6);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Dip Station Stanchions & Parallel Bar */}
+          <line x1="138" y1="114" x2="138" y2="228" stroke="#334155" strokeWidth="6" strokeLinecap="round" />
+          <line x1="264" y1="114" x2="264" y2="228" stroke="#334155" strokeWidth="6" strokeLinecap="round" />
+          <line x1="126" y1="114" x2="276" y2="114" stroke="#64748B" strokeWidth="6" strokeLinecap="round" />
+
+          {/* Vertical Dip Depth Guide */}
+          <line x1="208" y1="54" x2="208" y2="114" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.65" />
+
+          {/* Suspended Sculpted Legs (knees bent & tucked) */}
+          <path d={buildSculptedLimbPath(knee, ankle, 8, 5, 0.36, 1.5, 4.5)} fill={skinBack} stroke={bodyEdge} strokeWidth="1" />
+          <path d={buildSculptedLimbPath(hip, knee, 13, 8.5, 0.45, 4, 3)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <SculptedShoe ankle={ankle} facing={1} angleDeg={32} />
+
+          {/* Forward-Leaning Torso & Head */}
+          <path d={buildSculptedTorsoSide(hip, shoulder, 1, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+          <SculptedHeadSide pos={head} facing={1} angleDeg={24} />
+
+          {/* Primary Active Muscle: Lower Pectoralis */}
+          <ActiveMusclePatch bodyPath={lowerPec.bodyPath} fibers={lowerPec.fibers} role="primary" intensity={tension} filterId={glowId} />
+
+          {/* Sculpted Supporting Arm */}
+          <path d={buildSculptedLimbPath(shoulder, elbow, 8.5, 6.5, 0.45, 2.5, 3)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(elbow, hand, 6.5, 4.5, 0.34, 2, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+          <ActiveMusclePatch bodyPath={tricepOverlay.bodyPath} fibers={tricepOverlay.fibers} role="secondary" intensity={tension} filterId={glowId} />
+
+          {/* Grip Handle Accent */}
+          <circle cx={hand.x} cy={hand.y} r="5.5" fill="#111720" stroke={volt} strokeWidth="2.2" />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={lerpVec(hip, shoulder, 0.78)} labelPos={{ x: 266, y: 74 }} text="主发力 · 下胸肌束" role="primary" align="left" />
+              <MuscleCallout anchor={lerpVec(shoulder, elbow, 0.55)} labelPos={{ x: 118, y: 76 }} text="协同 · 肱三头肌/前束" role="secondary" align="right" />
+            </>
+          )}
+        </g>
+      );
+    }
+
     case 'back_squat': {
       const ankle = { x: 208, y: 218 };
       const knee = lerpVec({ x: 248, y: 162 }, { x: 212, y: 162 }, p);
@@ -814,23 +973,79 @@ function renderPatternScene(
       );
     }
 
-    case 'rdl_deadlift': {
-      const ankle = { x: 214, y: 218 };
-      const knee = lerpVec({ x: 226, y: 166 }, { x: 214, y: 164 }, p);
-      const hip = lerpVec({ x: 156, y: 142 }, { x: 208, y: 112 }, p);
-      const shoulder = lerpVec({ x: 228, y: 108 }, { x: 210, y: 56 }, p);
-      const head = { x: shoulder.x + lerp(16, 4, p), y: shoulder.y - lerp(7, 17, p) };
-      const bar = lerpVec({ x: 232, y: 186 }, { x: 222, y: 126 }, p);
+    case 'conventional_deadlift': {
+      // Conventional barbell deadlift starting from the FLOOR (plate r=24 rests on y=228 -> bar.y=204)
+      const ankle = { x: 210, y: 218 };
+      const knee = lerpVec({ x: 230, y: 170 }, { x: 212, y: 166 }, p);
+      const hip = lerpVec({ x: 160, y: 156 }, { x: 208, y: 118 }, p);
+      const shoulder = lerpVec({ x: 222, y: 116 }, { x: 210, y: 58 }, p);
+      const head = { x: shoulder.x + lerp(16, 4, p), y: shoulder.y - lerp(8, 17, p) };
+      const bar = lerpVec({ x: 222, y: 204 }, { x: 218, y: 138 }, p);
 
-      const hamOverlay = buildMuscleOverlay(hip, knee, 0.14, 0.88, 1, 5, 8.5 + tension * 2);
+      const erectorOverlay = buildMuscleOverlay(hip, shoulder, 0.08, 0.84, -1, 5.5, 8 + tension * 2.2);
+      const gluteOverlay = buildMuscleOverlay(hip, knee, 0.0, 0.42, 1, 7, 10 + tension * 2);
+      const hamOverlay = buildMuscleOverlay(hip, knee, 0.24, 0.86, 1, 5, 7.5 + tension * 1.5);
+      const quadOverlay = buildMuscleOverlay(hip, knee, 0.14, 0.82, -1, 5, 6.5);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Mid-foot Vertical Pull Path from Floor */}
+          <line x1="220" y1="128" x2="220" y2="228" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.7" />
+
+          {/* Lower Leg & Shoe */}
+          <path d={buildSculptedLimbPath(knee, ankle, 8.5, 5, 0.34, 1.5, 5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <SculptedShoe ankle={ankle} facing={1} />
+
+          {/* Sculpted Thigh */}
+          <path d={buildSculptedLimbPath(hip, knee, 14.5, 9, 0.45, 5, 4)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+
+          {/* Active Posterior Chain + Floor Drive Quads */}
+          <ActiveMusclePatch bodyPath={gluteOverlay.bodyPath} fibers={gluteOverlay.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={hamOverlay.bodyPath} fibers={hamOverlay.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={quadOverlay.bodyPath} fibers={quadOverlay.fibers} role="secondary" intensity={tension} filterId={glowId} />
+
+          {/* Sculpted Torso & Head */}
+          <path d={buildSculptedTorsoSide(hip, shoulder, 1, 0.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+          <SculptedHeadSide pos={head} facing={1} angleDeg={lerp(42, 0, p)} />
+          <ActiveMusclePatch bodyPath={erectorOverlay.bodyPath} fibers={erectorOverlay.fibers} role="primary" intensity={tension} filterId={glowId} />
+
+          {/* Straight Vertical Arm Pulling Slack */}
+          <path d={buildSculptedLimbPath(shoulder, bar, 8, 5, 0.38, 2, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+
+          {/* Full 450mm Bumper Plate Resting on Floor at p=0 */}
+          <circle cx={bar.x} cy={bar.y} r="24" fill="#111720" stroke={volt} strokeWidth="2.4" />
+          <circle cx={bar.x} cy={bar.y} r="15" fill="none" stroke="#334155" strokeWidth="1.5" />
+          <circle cx={bar.x} cy={bar.y} r="5" fill="#CBD5E1" />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={lerpVec(hip, shoulder, 0.48)} labelPos={{ x: 112, y: 92 }} text="主发力 · 竖脊肌/臀大肌" role="primary" align="right" />
+              <MuscleCallout anchor={lerpVec(hip, knee, 0.58)} labelPos={{ x: 112, y: 172 }} text="主发力 · 腘绳肌/蹬地" role="primary" align="right" />
+            </>
+          )}
+        </g>
+      );
+    }
+
+    case 'rdl_deadlift': {
+      // Romanian Deadlift: pure hip-hinge, slight ~15 deg locked knee, plumb arms under shoulder, bar stops mid-shin
+      const ankle = { x: 214, y: 218 };
+      const knee = lerpVec({ x: 222, y: 168 }, { x: 216, y: 166 }, p);
+      const hip = lerpVec({ x: 152, y: 140 }, { x: 208, y: 114 }, p);
+      const shoulder = lerpVec({ x: 224, y: 106 }, { x: 210, y: 56 }, p);
+      const head = { x: shoulder.x + lerp(16, 4, p), y: shoulder.y - lerp(7, 17, p) };
+      const bar = { x: lerp(224, 218, p), y: lerp(182, 134, p) };
+
+      const hamOverlay = buildMuscleOverlay(hip, knee, 0.14, 0.88, 1, 5, 9 + tension * 2);
       const gluteOverlay = buildMuscleOverlay(hip, knee, 0.0, 0.36, 1, 7, 10);
       const erectorOverlay = buildMuscleOverlay(hip, shoulder, 0.08, 0.82, -1, 5.5, 7 + tension * 1.8);
 
       return (
         <g>
           <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
-          {/* Vertical Bar Path close to shins */}
-          <line x1="228" y1="118" x2="228" y2="210" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.65" />
+          {/* Vertical Bar Path close to shins (stops mid-shin) */}
+          <line x1="222" y1="126" x2="222" y2="196" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.65" />
 
           {/* Lower Leg & Shoe */}
           <path d={buildSculptedLimbPath(knee, ankle, 8.5, 5, 0.34, 1.5, 5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
@@ -850,13 +1065,13 @@ function renderPatternScene(
           {/* Erector Spinae / Lats */}
           <ActiveMusclePatch bodyPath={erectorOverlay.bodyPath} fibers={erectorOverlay.fibers} role="secondary" intensity={tension} filterId={glowId} />
 
-          {/* Straight Sculpted Arm */}
+          {/* Straight Plumb Arm */}
           <path d={buildSculptedLimbPath(shoulder, bar, 8, 5, 0.38, 2, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
 
           {/* Barbell Plate */}
-          <circle cx={bar.x} cy={bar.y} r="24" fill="#111720" stroke={volt} strokeWidth="2.4" />
-          <circle cx={bar.x} cy={bar.y} r="15" fill="none" stroke="#334155" strokeWidth="1.5" />
-          <circle cx={bar.x} cy={bar.y} r="5" fill="#CBD5E1" />
+          <circle cx={bar.x} cy={bar.y} r="22" fill="#111720" stroke={volt} strokeWidth="2.4" />
+          <circle cx={bar.x} cy={bar.y} r="14" fill="none" stroke="#334155" strokeWidth="1.5" />
+          <circle cx={bar.x} cy={bar.y} r="4.5" fill="#CBD5E1" />
 
           {showLabels && (
             <>
@@ -951,9 +1166,19 @@ function renderPatternScene(
           {/* Primary Quadriceps */}
           <ActiveMusclePatch bodyPath={quad.bodyPath} fibers={quad.fibers} role="primary" intensity={tension} filterId={glowId} />
 
-          {/* Roller Pad */}
-          <line x1={knee.x} y1={knee.y + 8} x2={foot.x} y2={foot.y} stroke={equipmentStroke} strokeWidth="3.5" />
-          <circle cx={foot.x + 4} cy={foot.y - 3} r="8" fill="#111720" stroke={volt} strokeWidth="2.4" />
+          {/* Roller Pad hugging anterior lower shin cleanly across full arc */}
+          {(() => {
+            const padBase = lerpVec(knee, foot, 0.82);
+            const nx = Math.sin(angle);
+            const ny = -Math.cos(angle);
+            const padCenter = { x: padBase.x + nx * 9, y: padBase.y + ny * 9 };
+            return (
+              <>
+                <line x1={knee.x} y1={knee.y + 6} x2={padCenter.x} y2={padCenter.y} stroke={equipmentStroke} strokeWidth="3.5" />
+                <circle cx={padCenter.x} cy={padCenter.y} r="8" fill="#111720" stroke={volt} strokeWidth="2.4" />
+              </>
+            );
+          })()}
 
           {showLabels && (
             <MuscleCallout anchor={lerpVec(hip, knee, 0.52)} labelPos={{ x: 244, y: 84 }} text="主发力 · 股四头肌孤立" role="primary" align="left" />
@@ -985,17 +1210,29 @@ function renderPatternScene(
 
           <path d={`M ${knee.x + 58} ${knee.y + 7} A ${shinLen} ${shinLen} 0 0 0 ${knee.x - 22} ${knee.y - 54}`} fill="none" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.65" />
 
-          {/* Prone Athlete */}
-          <SculptedHeadSide pos={head} facing={-1} angleDeg={65} />
+          {/* Prone Athlete (head faces forward-down along bench pad) */}
+          <SculptedHeadSide pos={head} facing={-1} angleDeg={-62} />
           <path d={buildSculptedTorsoSide(hip, shoulder, -1, 0)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
           <path d={buildSculptedLimbPath(hip, knee, 14, 9, 0.45, 4, 5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
           <path d={buildSculptedLimbPath(knee, foot, 8.5, 5, 0.34, 5, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <SculptedShoe ankle={foot} facing={-1} angleDeg={(angle * 180) / Math.PI - 90} />
 
           <ActiveMusclePatch bodyPath={ham.bodyPath} fibers={ham.fibers} role="primary" intensity={tension} filterId={glowId} />
           <ActiveMusclePatch bodyPath={calf.bodyPath} fibers={calf.fibers} role="secondary" intensity={tension} filterId={glowId} />
 
-          <line x1={knee.x} y1={knee.y + 6} x2={foot.x} y2={foot.y} stroke={equipmentStroke} strokeWidth="3" />
-          <circle cx={foot.x} cy={foot.y - 6} r="8" fill="#111720" stroke={volt} strokeWidth="2.4" />
+          {/* Roller Pad behind Achilles tendon across full curl arc */}
+          {(() => {
+            const padBase = lerpVec(knee, foot, 0.8);
+            const nx = Math.sin(angle);
+            const ny = -Math.cos(angle);
+            const padCenter = { x: padBase.x + nx * 9, y: padBase.y + ny * 9 };
+            return (
+              <>
+                <line x1={knee.x} y1={knee.y + 6} x2={padCenter.x} y2={padCenter.y} stroke={equipmentStroke} strokeWidth="3" />
+                <circle cx={padCenter.x} cy={padCenter.y} r="8" fill="#111720" stroke={volt} strokeWidth="2.4" />
+              </>
+            );
+          })()}
 
           {showLabels && (
             <>
@@ -1013,14 +1250,15 @@ function renderPatternScene(
       const hip = { x: 166, y: 126 };
       const shoulder = { x: 230, y: 88 };
       const head = { x: 252, y: 74 };
-      const handBottom = { x: 232, y: 174 };
+      const handBottom = { x: 230, y: 172 };
       const handTop = { x: 196, y: 128 };
       const hand = lerpVec(handBottom, handTop, p);
-      const elbow = solve2BoneIK(shoulder, hand, 44, 42, -1);
+      // Elbow drives UP and BACK behind torso during row pull
+      const elbow = solve2BoneIK(shoulder, hand, 44, 42, 1);
 
       const latOverlay = buildMuscleOverlay(hip, shoulder, 0.25, 0.88, -1, 5, 10 + p * 2.5);
-      const rearDelt = buildMuscleOverlay(shoulder, elbow, 0.0, 0.42, -1, 3, 5.5);
-      const bicep = buildMuscleOverlay(shoulder, elbow, 0.22, 0.82, 1, 3, 4.5);
+      const rearDelt = buildMuscleOverlay(shoulder, elbow, 0.0, 0.42, 1, 3, 5.5);
+      const bicep = buildMuscleOverlay(shoulder, elbow, 0.22, 0.82, -1, 3, 4.5);
 
       return (
         <g>
@@ -1155,17 +1393,89 @@ function renderPatternScene(
       );
     }
 
+    case 'pull_up': {
+      // Rear-view athlete hanging from FIXED overhead bar; entire body rises cleanly until chin clears bar
+      const barY = 34;
+      const bodyRise = lerp(0, 68, p);
+      const leftSh = { x: 178, y: 118 - bodyRise };
+      const rightSh = { x: 242, y: 118 - bodyRise };
+      const leftHand = { x: 152, y: barY };
+      const rightHand = { x: 268, y: barY };
+      const leftElbow = solve2BoneIK(leftSh, leftHand, 46, 44, -1);
+      const rightElbow = solve2BoneIK(rightSh, rightHand, 46, 44, 1);
+
+      const latOp = 0.42 + tension * 0.48;
+      const trapOp = 0.22 + tension * 0.3;
+
+      return (
+        <g>
+          {/* Fixed Power Rack Pull-Up Bar */}
+          <line x1="88" y1="228" x2="88" y2="28" stroke="#26303D" strokeWidth="5" />
+          <line x1="332" y1="228" x2="332" y2="28" stroke="#26303D" strokeWidth="5" />
+          <line x1="82" y1={barY} x2="338" y2={barY} stroke={volt} strokeWidth="5" strokeLinecap="round" />
+
+          {/* Vertical Body Rise Trajectory */}
+          <line x1="210" y1="42" x2="210" y2="122" stroke={volt} strokeWidth="1.6" strokeDasharray="4 4" opacity="0.5" />
+
+          {/* Suspended Hollow-Body Legs (move upward with bodyRise) */}
+          <g transform={`translate(0, ${(-bodyRise).toFixed(1)})`}>
+            <path d={buildSculptedLimbPath({ x: 196, y: 184 }, { x: 198, y: 234 }, 11, 7, 0.45, 2.5, 2)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+            <path d={buildSculptedLimbPath({ x: 224, y: 184 }, { x: 222, y: 234 }, 11, 7, 0.45, 2, 2.5)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+
+            {/* Sculpted Rear Torso (V-Taper) & Head */}
+            <SculptedHeadFront pos={{ x: 210, y: 88 }} isBack />
+            <path
+              d="M 174 112 C 186 104 234 104 246 112 C 248 132 236 158 230 186 L 190 186 C 184 158 172 132 174 112 Z"
+              fill={skinFill}
+              stroke={bodyEdge}
+              strokeWidth="1.2"
+            />
+            <line x1="210" y1="108" x2="210" y2="182" stroke="#0F172A" strokeWidth="1.4" opacity="0.7" />
+
+            {/* Primary Active V-Taper Lats */}
+            <path d="M 177 122 C 184 120 202 134 206 148 L 204 176 C 192 170 178 150 177 122 Z" fill={volt} opacity={latOp} filter={`url(#${glowId})`} />
+            <path d="M 177 122 C 184 120 202 134 206 148 L 204 176 C 192 170 178 150 177 122 Z" fill={volt} opacity={latOp * 0.72} stroke="#ECFF99" strokeWidth="0.9" />
+            <path d="M 243 122 C 236 120 218 134 214 148 L 216 176 C 228 170 242 150 243 122 Z" fill={volt} opacity={latOp} filter={`url(#${glowId})`} />
+            <path d="M 243 122 C 236 120 218 134 214 148 L 216 176 C 228 170 242 150 243 122 Z" fill={volt} opacity={latOp * 0.72} stroke="#ECFF99" strokeWidth="0.9" />
+            <path d="M 181 130 L 203 150 M 183 142 L 202 162 M 188 156 L 201 172" stroke="#ECFF99" strokeWidth="0.85" opacity={0.5 + tension * 0.45} />
+            <path d="M 239 130 L 217 150 M 237 142 L 218 162 M 232 156 L 219 172" stroke="#ECFF99" strokeWidth="0.85" opacity={0.5 + tension * 0.45} />
+
+            {/* Secondary: Rhomboids & Mid Traps */}
+            <path d="M 194 110 L 210 104 L 226 110 L 210 136 Z" fill="#F59E0B" opacity={trapOp} stroke="#FCD34D" strokeWidth="0.8" />
+          </g>
+
+          {/* Sculpted Pulling Arms (anchored to fixed bar) */}
+          <path d={buildSculptedLimbPath(leftSh, leftElbow, 8.5, 6.5, 0.45, 2.5, 2.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(leftElbow, leftHand, 6.5, 4.5, 0.35, 2, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+          <path d={buildSculptedLimbPath(rightSh, rightElbow, 8.5, 6.5, 0.45, 2.5, 2.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(rightElbow, rightHand, 6.5, 4.5, 0.35, 1.5, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+
+          {/* Overhand Grips on Bar */}
+          <circle cx={leftHand.x} cy={leftHand.y} r="5" fill="#111720" stroke={volt} strokeWidth="2" />
+          <circle cx={rightHand.x} cy={rightHand.y} r="5" fill="#111720" stroke={volt} strokeWidth="2" />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={{ x: 234, y: 146 - bodyRise }} labelPos={{ x: 292, y: 120 }} text="主发力 · 背阔肌/大圆肌" role="primary" align="left" />
+              <MuscleCallout anchor={lerpVec(leftSh, leftElbow, 0.5)} labelPos={{ x: 118, y: 120 }} text="协同 · 肱二头肌/核心" role="secondary" align="right" />
+            </>
+          )}
+        </g>
+      );
+    }
+
     case 'cable_row': {
       const hip = { x: 242, y: 170 };
       const shoulder = { x: 248, y: 106 };
       const head = { x: 248, y: 78 };
       const knee = { x: 182, y: 168 };
       const ankle = { x: 132, y: 178 };
-      const hand = lerpVec({ x: 164, y: 124 }, { x: 226, y: 134 }, p);
-      const elbow = solve2BoneIK(shoulder, hand, 44, 42, 1);
+      const hand = lerpVec({ x: 164, y: 124 }, { x: 226, y: 136 }, p);
+      // Elbow drives cleanly BACK behind torso when facing left
+      const elbow = solve2BoneIK(shoulder, hand, 44, 42, -1);
 
       const midBack = buildMuscleOverlay(hip, shoulder, 0.25, 0.88, 1, 5.5, 9.5 + p * 2.5);
-      const rearDelt = buildMuscleOverlay(shoulder, elbow, 0.0, 0.45, 1, 3, 5);
+      const rearDelt = buildMuscleOverlay(shoulder, elbow, 0.0, 0.45, -1, 3, 5);
 
       return (
         <g>
@@ -1207,17 +1517,17 @@ function renderPatternScene(
     }
 
     case 'overhead_press': {
-      const ankle = { x: 208, y: 218 };
-      const knee = { x: 210, y: 170 };
-      const hip = { x: 208, y: 126 };
-      const shoulder = { x: 208, y: 74 };
-      const head = { x: lerp(200, 212, p), y: 50 };
-      const handBottom = { x: 220, y: 78 };
-      const handTop = { x: 210, y: 22 };
+      const ankle = { x: 204, y: 218 };
+      const knee = { x: 206, y: 170 };
+      const hip = { x: 204, y: 126 };
+      const shoulder = { x: 204, y: 76 };
+      const head = { x: lerp(196, 208, p), y: 50 };
+      const handBottom = { x: 222, y: 74 };
+      const handTop = { x: 206, y: 20 };
       const hand = lerpVec(handBottom, handTop, p);
-      const elbow = solve2BoneIK(shoulder, hand, 34, 34, 1);
+      const elbow = solve2BoneIK(shoulder, hand, 30, 30, 1);
 
-      const deltCap = buildMuscleOverlay(shoulder, elbow, 0.0, 0.44, -1, 3.5, 7 + p * 2);
+      const deltCap = buildMuscleOverlay(shoulder, elbow, 0.0, 0.46, -1, 3.5, 7 + p * 2);
       const tricep = buildMuscleOverlay(shoulder, elbow, 0.25, 0.88, 1, 3, 5.5);
 
       return (
@@ -1250,6 +1560,72 @@ function renderPatternScene(
             <>
               <MuscleCallout anchor={{ x: shoulder.x, y: shoulder.y - 2 }} labelPos={{ x: 266, y: 66 }} text="主发力 · 三角肌前中束" role="primary" align="left" />
               <MuscleCallout anchor={lerpVec(shoulder, elbow, 0.6)} labelPos={{ x: 266, y: 92 }} text="协同 · 肱三头肌/核心" role="secondary" align="left" />
+            </>
+          )}
+        </g>
+      );
+    }
+
+    case 'seated_db_press': {
+      // Front-view athlete seated on 80-deg upright bench pressing paired dumbbells smoothly overhead
+      const leftSh = { x: 180, y: 112 };
+      const rightSh = { x: 240, y: 112 };
+      const leftHand = lerpVec({ x: 146, y: 86 }, { x: 182, y: 26 }, p);
+      const rightHand = lerpVec({ x: 274, y: 86 }, { x: 238, y: 26 }, p);
+      const leftElbow = solve2BoneIK(leftSh, leftHand, 38, 36, -1);
+      const rightElbow = solve2BoneIK(rightSh, rightHand, 38, 36, 1);
+
+      const leftDelt = buildMuscleOverlay(leftSh, leftElbow, 0.0, 0.48, 1, 3.5, 7.5 + p * 2);
+      const rightDelt = buildMuscleOverlay(rightSh, rightElbow, 0.0, 0.48, -1, 3.5, 7.5 + p * 2);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Seated Upright Bench Backrest & Cushion */}
+          <rect x="188" y="92" width="44" height="94" rx="8" fill={benchFill} stroke="#334155" strokeWidth="1.5" />
+          <rect x="166" y="184" width="88" height="12" rx="4" fill={benchFill} stroke="#334155" strokeWidth="1.5" />
+          <line x1="184" y1="196" x2="180" y2="228" stroke="#475569" strokeWidth="5" />
+          <line x1="236" y1="196" x2="240" y2="228" stroke="#475569" strokeWidth="5" />
+
+          {/* Converging Press Trajectories */}
+          <path d="M 146 86 Q 158 50 182 26" fill="none" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.65" />
+          <path d="M 274 86 Q 262 50 238 26" fill="none" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.65" />
+
+          {/* Seated Legs */}
+          <path d={buildSculptedLimbPath({ x: 186, y: 182 }, { x: 164, y: 224 }, 12, 7, 0.45, 3, 2)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath({ x: 234, y: 182 }, { x: 256, y: 224 }, 12, 7, 0.45, 2, 3)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+
+          {/* Front Athletic Torso & Head */}
+          <SculptedHeadFront pos={{ x: 210, y: 80 }} />
+          <path
+            d="M 176 106 C 186 98 234 98 244 106 L 244 128 C 238 148 230 166 230 184 L 190 184 C 190 166 182 148 176 128 Z"
+            fill={skinFill}
+            stroke={bodyEdge}
+            strokeWidth="1.2"
+          />
+
+          {/* Sculpted Arms */}
+          <path d={buildSculptedLimbPath(leftSh, leftElbow, 8.5, 6.5, 0.45, 2.5, 2.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(leftElbow, leftHand, 6.5, 4.5, 0.35, 2, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+          <path d={buildSculptedLimbPath(rightSh, rightElbow, 8.5, 6.5, 0.45, 2.5, 2.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(rightElbow, rightHand, 6.5, 4.5, 0.35, 1.5, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+
+          {/* Active Primary Deltoids */}
+          <ActiveMusclePatch bodyPath={leftDelt.bodyPath} fibers={leftDelt.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={rightDelt.bodyPath} fibers={rightDelt.fibers} role="primary" intensity={tension} filterId={glowId} />
+
+          {/* Paired Hex Dumbbells */}
+          <g transform={`translate(${leftHand.x.toFixed(1)}, ${leftHand.y.toFixed(1)})`}>
+            <rect x="-15" y="-7" width="30" height="14" rx="3" fill="#111720" stroke={volt} strokeWidth="2.2" />
+          </g>
+          <g transform={`translate(${rightHand.x.toFixed(1)}, ${rightHand.y.toFixed(1)})`}>
+            <rect x="-15" y="-7" width="30" height="14" rx="3" fill="#111720" stroke={volt} strokeWidth="2.2" />
+          </g>
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={{ x: rightSh.x + 4, y: rightSh.y - 2 }} labelPos={{ x: 288, y: 120 }} text="主发力 · 三角肌前中束" role="primary" align="left" />
+              <MuscleCallout anchor={lerpVec(leftSh, leftElbow, 0.6)} labelPos={{ x: 118, y: 144 }} text="协同 · 肱三头肌" role="secondary" align="right" />
             </>
           )}
         </g>
@@ -1316,6 +1692,62 @@ function renderPatternScene(
       );
     }
 
+    case 'face_pull': {
+      // Standing staggered stance facing LEFT high-pulley tower, pulling rope to forehead with external rotation
+      const ankle = { x: 232, y: 218 };
+      const knee = { x: 234, y: 172 };
+      const hip = { x: 236, y: 132 };
+      const shoulder = { x: 240, y: 80 };
+      const head = { x: 236, y: 54 };
+      const elbow = lerpVec({ x: 200, y: 78 }, { x: 268, y: 82 }, p);
+      const hand = lerpVec({ x: 156, y: 74 }, { x: 234, y: 54 }, p);
+
+      const rearDelt = buildMuscleOverlay(shoulder, elbow, 0.0, 0.56, -1, 4, 7.5 + p * 2.5);
+      const midTrap = buildMuscleOverlay(hip, shoulder, 0.52, 0.94, 1, 5, 8 + p * 2);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Cable Tower & Eye-Level Pulley */}
+          <rect x="64" y="28" width="16" height="200" rx="3" fill={benchFill} stroke="#334155" strokeWidth="1.5" />
+          <circle cx="80" cy="64" r="5" fill="#1E293B" stroke="#64748B" strokeWidth="1.5" />
+          <line x1="80" y1="64" x2={hand.x} y2={hand.y} stroke={equipmentStroke} strokeWidth="2" />
+
+          {/* Pull-to-Forehead External Rotation Path */}
+          <path d="M 156 74 Q 198 62 234 54" fill="none" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.7" />
+
+          {/* Staggered Legs */}
+          <path d={buildSculptedLimbPath(knee, ankle, 8, 5, 0.34, 4.5, 1.5)} fill={skinBack} stroke={bodyEdge} strokeWidth="1" />
+          <path d={buildSculptedLimbPath(hip, knee, 12.5, 8.5, 0.45, 3, 4)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <SculptedShoe ankle={ankle} facing={-1} />
+
+          {/* Upright Torso & Head */}
+          <SculptedHeadSide pos={head} facing={-1} />
+          <path d={buildSculptedTorsoSide(hip, shoulder, -1, 1)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+
+          {/* Secondary Mid Traps / Rhomboids */}
+          <ActiveMusclePatch bodyPath={midTrap.bodyPath} fibers={midTrap.fibers} role="secondary" intensity={tension} filterId={glowId} />
+
+          {/* Sculpted Arm with External Rotation */}
+          <path d={buildSculptedLimbPath(shoulder, elbow, 8.5, 6.5, 0.45, 2.5, 2.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(elbow, hand, 6.5, 4.5, 0.35, 1.5, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+
+          {/* Primary Active Rear Deltoid */}
+          <ActiveMusclePatch bodyPath={rearDelt.bodyPath} fibers={rearDelt.fibers} role="primary" intensity={tension} filterId={glowId} />
+
+          {/* Rope Knot */}
+          <circle cx={hand.x} cy={hand.y} r="5.5" fill="#111720" stroke={volt} strokeWidth="2.2" />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={{ x: shoulder.x + 8, y: shoulder.y - 2 }} labelPos={{ x: 294, y: 66 }} text="主发力 · 三角肌后束" role="primary" align="left" />
+              <MuscleCallout anchor={lerpVec(hip, shoulder, 0.72)} labelPos={{ x: 294, y: 96 }} text="协同 · 中下斜方肌" role="secondary" align="left" />
+            </>
+          )}
+        </g>
+      );
+    }
+
     case 'bicep_curl': {
       const ankle = { x: 200, y: 218 };
       const knee = { x: 202, y: 172 };
@@ -1330,8 +1762,8 @@ function renderPatternScene(
         y: elbow.y + Math.sin(angle) * forearmLen,
       };
 
-      // Bicep belly visibly peaks as p -> 1!
-      const bicepOverlay = buildMuscleOverlay(shoulder, elbow, 0.14, 0.86, 1, 3.5, 6.5 + p * 4);
+      // Bicep belly visibly peaks on ANTERIOR (right/front, side=-1) of upper arm!
+      const bicepOverlay = buildMuscleOverlay(shoulder, elbow, 0.14, 0.86, -1, 3.5, 6.5 + p * 4);
       const forearmOverlay = buildMuscleOverlay(elbow, hand, 0.08, 0.68, -1, 2.5, 4.5);
 
       return (
@@ -1348,8 +1780,8 @@ function renderPatternScene(
           <SculptedHeadSide pos={head} facing={1} />
           <path d={buildSculptedTorsoSide(hip, shoulder, 1, 1)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
 
-          {/* Sculpted Upper Arm (with dynamic bicep peak bulge!) & Forearm */}
-          <path d={buildSculptedLimbPath(shoulder, elbow, 9, 6.8, 0.48, 3.5 + p * 2.5, 2.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          {/* Sculpted Upper Arm (with dynamic anterior bicep peak bulge on right side!) & Forearm */}
+          <path d={buildSculptedLimbPath(shoulder, elbow, 9, 6.8, 0.48, 2.5, 3.5 + p * 2.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
           <path d={buildSculptedLimbPath(elbow, hand, 6.8, 4.5, 0.32, 2.5, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
 
           {/* Active Bicep & Forearm */}
@@ -1364,6 +1796,66 @@ function renderPatternScene(
             <>
               <MuscleCallout anchor={{ x: 211, y: 100 }} labelPos={{ x: 274, y: 80 }} text="主发力 · 肱二头肌" role="primary" align="left" />
               <MuscleCallout anchor={lerpVec(elbow, hand, 0.45)} labelPos={{ x: 274, y: 110 }} text="协同 · 肱桡肌/前臂" role="secondary" align="left" />
+            </>
+          )}
+        </g>
+      );
+    }
+
+    case 'incline_curl': {
+      // 50-deg incline bench with upper arm hanging VERTICALLY behind torso plane for maximal long-head stretch
+      const hip = { x: 226, y: 174 };
+      const shoulder = { x: 178, y: 112 };
+      const head = { x: 162, y: 84 };
+      const knee = { x: 276, y: 176 };
+      const ankle = { x: 286, y: 218 };
+      const elbow = { x: 176, y: 158 };
+      const angle = lerp(Math.PI * 0.48, -Math.PI * 0.36, p);
+      const forearmLen = 42;
+      const hand = {
+        x: elbow.x + Math.cos(angle) * forearmLen,
+        y: elbow.y + Math.sin(angle) * forearmLen,
+      };
+
+      const bicepLongHead = buildMuscleOverlay(shoulder, elbow, 0.12, 0.88, -1, 3.5, 7 + p * 3.8);
+      const forearm = buildMuscleOverlay(elbow, hand, 0.1, 0.68, -1, 2.5, 4);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* 50-deg Incline Bench */}
+          <line x1="156" y1="98" x2="220" y2="184" stroke="#334155" strokeWidth="12" strokeLinecap="round" />
+          <line x1="220" y1="184" x2="264" y2="184" stroke="#334155" strokeWidth="11" strokeLinecap="round" />
+          <line x1="180" y1="132" x2="164" y2="228" stroke="#475569" strokeWidth="6" />
+          <line x1="246" y1="186" x2="254" y2="228" stroke="#475569" strokeWidth="6" />
+
+          {/* Vertical Plumb Upper-Arm Reference & Curl Arc */}
+          <path d={`M ${elbow.x + 4} ${elbow.y + forearmLen} A ${forearmLen} ${forearmLen} 0 0 0 ${elbow.x + 18} ${elbow.y - 38}`} fill="none" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.7" />
+
+          {/* Lower Body */}
+          <path d={buildSculptedLimbPath(knee, ankle, 8.5, 5, 0.36, 1.5, 4.5)} fill={skinBack} stroke={bodyEdge} strokeWidth="1" />
+          <path d={buildSculptedLimbPath(hip, knee, 13, 8.5, 0.45, 4, 3)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <SculptedShoe ankle={ankle} facing={1} />
+
+          {/* Reclined Torso & Head */}
+          <SculptedHeadSide pos={head} facing={1} angleDeg={-38} />
+          <path d={buildSculptedTorsoSide(hip, shoulder, 1, 1)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+
+          {/* Vertical Hanging Upper Arm & Curling Forearm */}
+          <path d={buildSculptedLimbPath(shoulder, elbow, 8.5, 6.5, 0.48, 2.5, 3.5 + p * 2.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(elbow, hand, 6.5, 4.5, 0.34, 2.2, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+
+          <ActiveMusclePatch bodyPath={bicepLongHead.bodyPath} fibers={bicepLongHead.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={forearm.bodyPath} fibers={forearm.fibers} role="secondary" intensity={tension} filterId={glowId} />
+
+          {/* Hex Dumbbell */}
+          <circle cx={hand.x} cy={hand.y} r="10.5" fill="#111720" stroke={volt} strokeWidth="2.3" />
+          <circle cx={hand.x} cy={hand.y} r="3.5" fill="#CBD5E1" />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={{ x: 184, y: 136 }} labelPos={{ x: 256, y: 82 }} text="主发力 · 肱二头肌长头" role="primary" align="left" />
+              <MuscleCallout anchor={lerpVec(elbow, hand, 0.45)} labelPos={{ x: 256, y: 110 }} text="协同 · 肱肌/前臂" role="secondary" align="left" />
             </>
           )}
         </g>
@@ -1419,6 +1911,61 @@ function renderPatternScene(
       );
     }
 
+    case 'overhead_tricep': {
+      // Staggered stance facing AWAY from left low-mid cable tower, extending rope forward-overhead
+      const ankleFront = { x: 244, y: 218 };
+      const kneeFront = { x: 238, y: 174 };
+      const hip = { x: 204, y: 136 };
+      const shoulder = { x: 228, y: 84 };
+      const head = { x: 242, y: 64 };
+      const elbow = { x: 244, y: 44 };
+      const forearmLen = 42;
+      const angle = lerp(Math.PI * 0.94, -Math.PI * 0.16, p);
+      const hand = {
+        x: elbow.x + Math.cos(angle) * forearmLen,
+        y: elbow.y + Math.sin(angle) * forearmLen,
+      };
+
+      // Posterior/inferior side of overhead arm = Tricep Long Head
+      const tricepLong = buildMuscleOverlay(shoulder, elbow, 0.1, 0.9, 1, 3.5, 7 + p * 3);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Cable Tower behind athlete */}
+          <rect x="64" y="28" width="16" height="200" rx="3" fill={benchFill} stroke="#334155" strokeWidth="1.5" />
+          <circle cx="80" cy="148" r="5" fill="#1E293B" stroke="#64748B" strokeWidth="1.5" />
+          <line x1="80" y1="148" x2={hand.x} y2={hand.y} stroke={equipmentStroke} strokeWidth="2" />
+
+          {/* Overhead Extension Arc */}
+          <path d={`M ${elbow.x - 40} ${elbow.y + 8} A ${forearmLen} ${forearmLen} 0 0 1 ${elbow.x + 38} ${elbow.y - 18}`} fill="none" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.7" />
+
+          {/* Rear & Front Split Stance */}
+          <path d={buildSculptedLimbPath(hip, { x: 172, y: 218 }, 11, 5.5, 0.48, 3, 2)} fill={skinBack} stroke={bodyEdge} strokeWidth="1" opacity="0.75" />
+          <path d={buildSculptedLimbPath(kneeFront, ankleFront, 8.5, 5, 0.34, 1.5, 4.5)} fill={skinBack} stroke={bodyEdge} strokeWidth="1" />
+          <path d={buildSculptedLimbPath(hip, kneeFront, 13, 8.5, 0.45, 4, 3)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <SculptedShoe ankle={ankleFront} facing={1} />
+
+          {/* Forward-Leaning Torso & Head */}
+          <path d={buildSculptedTorsoSide(hip, shoulder, 1, 1)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+          <SculptedHeadSide pos={head} facing={1} angleDeg={22} />
+
+          {/* Overhead Locked Upper Arm & Extending Forearm */}
+          <path d={buildSculptedLimbPath(shoulder, elbow, 8.5, 6.5, 0.46, 2, 3.5 + p * 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(elbow, hand, 6.5, 4.5, 0.34, 1.5, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+
+          {/* Primary Tricep Long Head */}
+          <ActiveMusclePatch bodyPath={tricepLong.bodyPath} fibers={tricepLong.fibers} role="primary" intensity={tension} filterId={glowId} />
+
+          <circle cx={hand.x} cy={hand.y} r="5.5" fill="#111720" stroke={volt} strokeWidth="2.2" />
+
+          {showLabels && (
+            <MuscleCallout anchor={lerpVec(shoulder, elbow, 0.55)} labelPos={{ x: 288, y: 78 }} text="主发力 · 肱三头肌长头" role="primary" align="left" />
+          )}
+        </g>
+      );
+    }
+
     case 'core_crunch': {
       const knee = { x: 242, y: 214 };
       const foot = { x: 298, y: 216 };
@@ -1463,13 +2010,306 @@ function renderPatternScene(
         </g>
       );
     }
+
+    case 'hanging_leg_raise': {
+      // Side-view athlete hanging from overhead bar performing posterior-pelvic-tilt leg raise
+      const hand = { x: 184, y: 26 };
+      const elbow = { x: 184, y: 56 };
+      const shoulder = { x: 184, y: 84 };
+      const head = { x: 194, y: 68 };
+      const hip = lerpVec({ x: 184, y: 138 }, { x: 196, y: 128 }, p);
+      const knee = lerpVec({ x: 188, y: 182 }, { x: 244, y: 112 }, p);
+      const ankle = lerpVec({ x: 184, y: 218 }, { x: 286, y: 98 }, p);
+
+      const lowerAbs = buildMuscleOverlay(hip, shoulder, 0.06, 0.82, 1, 5.5, 9 + p * 3);
+      const hipFlexor = buildMuscleOverlay(hip, knee, 0.02, 0.45, -1, 4.5, 6);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Overhead Pull-Up Bar & Vertical Post */}
+          <line x1="126" y1="26" x2="126" y2="228" stroke="#2C3747" strokeWidth="5" />
+          <line x1="120" y1="26" x2="248" y2="26" stroke="#64748B" strokeWidth="5.5" strokeLinecap="round" />
+
+          {/* Leg-Raise Sweeping Arc Path */}
+          <path d="M 184 218 A 96 96 0 0 0 286 98" fill="none" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.65" />
+
+          {/* Hanging Straight Arms */}
+          <path d={buildSculptedLimbPath(shoulder, elbow, 8, 6, 0.45, 2, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(elbow, hand, 6, 4.5, 0.35, 1.5, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+          <circle cx={hand.x} cy={hand.y} r="5" fill="#111720" stroke={volt} strokeWidth="2" />
+
+          {/* Torso & Head */}
+          <SculptedHeadSide pos={head} facing={1} />
+          <path d={buildSculptedTorsoSide(hip, shoulder, 1, -2.5 * p)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+
+          {/* Raising Legs */}
+          <path d={buildSculptedLimbPath(hip, knee, 13.5, 9, 0.45, 4.5, 3.5)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(knee, ankle, 8.5, 5, 0.34, 1.5, 4.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <SculptedShoe ankle={ankle} facing={1} angleDeg={lerp(18, -76, p)} />
+
+          {/* Primary Active Lower & Full Abs + Secondary Hip Flexors */}
+          <ActiveMusclePatch bodyPath={lowerAbs.bodyPath} fibers={lowerAbs.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={hipFlexor.bodyPath} fibers={hipFlexor.fibers} role="secondary" intensity={tension} filterId={glowId} />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={lerpVec(hip, shoulder, 0.38)} labelPos={{ x: 112, y: 122 }} text="主发力 · 下腹/腹直肌" role="primary" align="right" />
+              <MuscleCallout anchor={lerpVec(hip, knee, 0.35)} labelPos={{ x: 288, y: 174 }} text="协同 · 骨盆后倾/髂腰肌" role="secondary" align="left" />
+            </>
+          )}
+        </g>
+      );
+    }
+
+    case 'bulgarian_split_squat': {
+      // Side-view unilateral Bulgarian split squat (rear foot elevated on bench, dumbbells at sides)
+      const frontAnkle = { x: 256, y: 218 };
+      const rearAnkle = { x: 126, y: 166 };
+      const hip = lerpVec({ x: 196, y: 162 }, { x: 210, y: 116 }, p);
+      const shoulder = lerpVec({ x: 216, y: 100 }, { x: 222, y: 54 }, p);
+      const head = { x: shoulder.x + 8, y: shoulder.y - 20 };
+      const frontKnee = solve2BoneIK(hip, frontAnkle, 52, 50, -1);
+      const rearKnee = solve2BoneIK(hip, rearAnkle, 52, 50, -1);
+      const hand = { x: shoulder.x - 4, y: shoulder.y + 62 };
+      const elbow = { x: shoulder.x - 2, y: shoulder.y + 32 };
+
+      const quad = buildMuscleOverlay(hip, frontKnee, 0.14, 0.86, -1, 5.5, 9 + tension * 2.5);
+      const glute = buildMuscleOverlay(hip, frontKnee, 0.0, 0.38, 1, 7.5, 9.5 + tension * 2);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Rear Support Bench */}
+          <rect x="74" y="168" width="66" height="12" rx="4" fill={benchFill} stroke="#334155" strokeWidth="1.5" />
+          <line x1="88" y1="180" x2="88" y2="228" stroke="#475569" strokeWidth="5" />
+          <line x1="126" y1="180" x2="126" y2="228" stroke="#475569" strokeWidth="5" />
+
+          {/* Vertical Hip Drive Path */}
+          <line x1="204" y1="112" x2="196" y2="164" stroke={volt} strokeWidth="1.6" strokeDasharray="4 4" opacity="0.65" />
+
+          {/* Rear Elevated Leg */}
+          <path d={buildSculptedLimbPath(hip, rearKnee, 12, 8.5, 0.45, 3, 3)} fill={skinBack} stroke="#334155" strokeWidth="1" />
+          <path d={buildSculptedLimbPath(rearKnee, rearAnkle, 8, 5, 0.36, 2, 3)} fill={skinBack} stroke="#334155" strokeWidth="1" />
+          <SculptedShoe ankle={rearAnkle} facing={1} angleDeg={24} />
+
+          {/* Torso & Head */}
+          <SculptedHeadSide pos={head} facing={1} />
+          <path d={buildSculptedTorsoSide(hip, shoulder, 1, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+
+          {/* Working Front Leg */}
+          <path d={buildSculptedLimbPath(hip, frontKnee, 14.5, 9.5, 0.45, 5.5, 4.5)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(frontKnee, frontAnkle, 9, 5.5, 0.32, 2, 5.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <SculptedShoe ankle={frontAnkle} facing={1} />
+
+          {/* Primary Active Quad & Glute */}
+          <ActiveMusclePatch bodyPath={quad.bodyPath} fibers={quad.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={glute.bodyPath} fibers={glute.fibers} role="primary" intensity={tension} filterId={glowId} />
+
+          {/* Dumbbell Hanging at Side */}
+          <path d={buildSculptedLimbPath(shoulder, elbow, 7.5, 5.5, 0.45, 2, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+          <path d={buildSculptedLimbPath(elbow, hand, 5.5, 4.2, 0.35, 1.5, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1" />
+          <rect x={hand.x - 13} y={hand.y - 6} width="26" height="12" rx="3" fill="#0F172A" stroke={volt} strokeWidth="1.8" />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={lerpVec(hip, frontKnee, 0.52)} labelPos={{ x: 294, y: 120 }} text="主发力 · 股四头肌" role="primary" align="left" />
+              <MuscleCallout anchor={{ x: hip.x - 10, y: hip.y + 8 }} labelPos={{ x: 118, y: 110 }} text="主发力 · 单侧臀大肌" role="primary" align="right" />
+            </>
+          )}
+        </g>
+      );
+    }
+
+    case 'barbell_hip_thrust': {
+      // Side-view barbell hip thrust with upper back anchored on flat bench
+      const benchEdge = { x: 136, y: 152 };
+      const ankle = { x: 294, y: 218 };
+      const shoulder = lerpVec({ x: 142, y: 146 }, { x: 140, y: 144 }, p);
+      const hip = lerpVec({ x: 194, y: 198 }, { x: 204, y: 144 }, p);
+      const knee = lerpVec({ x: 280, y: 168 }, { x: 292, y: 144 }, p);
+      const head = lerpVec({ x: 120, y: 128 }, { x: 112, y: 134 }, p);
+      const hand = { x: hip.x + 2, y: hip.y - 10 };
+      const elbow = solve2BoneIK(shoulder, hand, 36, 34, 1);
+
+      const glute = buildMuscleOverlay(hip, knee, 0.0, 0.36, 1, 7, 11 + p * 3);
+      const hamstring = buildMuscleOverlay(hip, knee, 0.3, 0.85, 1, 5, 7 + tension * 1.5);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Support Bench Behind Upper Back */}
+          <rect x="64" y="152" width="76" height="14" rx="4" fill={benchFill} stroke="#334155" strokeWidth="1.5" />
+          <line x1="78" y1="166" x2="78" y2="228" stroke="#475569" strokeWidth="6" />
+          <line x1="128" y1="166" x2="128" y2="228" stroke="#475569" strokeWidth="6" />
+          <circle cx={benchEdge.x} cy={benchEdge.y} r="3" fill="#475569" />
+
+          {/* Vertical Hip Thrust Path */}
+          <line x1="202" y1="142" x2="196" y2="198" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.65" />
+
+          {/* Torso & Head */}
+          <SculptedHeadSide pos={head} facing={1} angleDeg={lerp(-24, -46, p)} />
+          <path d={buildSculptedTorsoSide(hip, shoulder, 1, 1)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+
+          {/* Legs */}
+          <path d={buildSculptedLimbPath(hip, knee, 14.5, 9.5, 0.45, 5, 5.5)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(knee, ankle, 9, 5.5, 0.34, 2, 5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <SculptedShoe ankle={ankle} facing={1} />
+
+          {/* Primary Glute & Secondary Hamstring */}
+          <ActiveMusclePatch bodyPath={glute.bodyPath} fibers={glute.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={hamstring.bodyPath} fibers={hamstring.fibers} role="secondary" intensity={tension} filterId={glowId} />
+
+          {/* Arms Stabilizing Barbell on Hip Crease */}
+          <path d={buildSculptedLimbPath(shoulder, elbow, 7.5, 5.5, 0.45, 2, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+          <path d={buildSculptedLimbPath(elbow, hand, 5.5, 4.2, 0.35, 1.5, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1" />
+
+          {/* Padded Olympic Barbell Plate on Hip */}
+          <circle cx={hand.x} cy={hand.y} r="22" fill="#0F172A" stroke={volt} strokeWidth="2.6" />
+          <circle cx={hand.x} cy={hand.y} r="10" fill="#1E293B" stroke="#94A3B8" strokeWidth="1.2" />
+          <circle cx={hand.x} cy={hand.y} r="4" fill={equipmentStroke} />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={{ x: hip.x + 8, y: hip.y + 14 }} labelPos={{ x: 248, y: 84 }} text="主发力 · 臀大肌顶峰夹紧" role="primary" align="left" />
+              <MuscleCallout anchor={lerpVec(hip, knee, 0.58)} labelPos={{ x: 316, y: 120 }} text="协同 · 腘绳肌" role="secondary" align="left" />
+            </>
+          )}
+        </g>
+      );
+    }
+
+    case 'single_arm_row': {
+      // Side-view single-arm dumbbell row supported on a flat bench
+      const supportHand = { x: 256, y: 168 };
+      const supportKnee = { x: 166, y: 168 };
+      const supportAnkle = { x: 112, y: 170 };
+      const standAnkle = { x: 144, y: 218 };
+      const hip = { x: 166, y: 116 };
+      const shoulder = { x: 252, y: 110 };
+      const head = { x: 284, y: 102 };
+      const standKnee = solve2BoneIK(hip, standAnkle, 52, 52, -1);
+
+      // Pulling arm sweeps in a subtle arc toward hip pocket
+      const pullHand = lerpVec({ x: 252, y: 196 }, { x: 204, y: 144 }, p);
+      const pullElbow = solve2BoneIK(shoulder, pullHand, 46, 42, -1);
+
+      const latOverlay = buildMuscleOverlay(hip, shoulder, 0.2, 0.84, -1, 5.5, 9.5 + p * 2.5);
+      const rearDelt = buildMuscleOverlay(shoulder, pullElbow, 0.0, 0.42, -1, 4, 6);
+
+      return (
+        <g>
+          <line x1="24" y1="228" x2="396" y2="228" stroke="#26303D" strokeWidth="2" />
+          {/* Flat Support Bench */}
+          <rect x="116" y="170" width="164" height="12" rx="4" fill={benchFill} stroke="#334155" strokeWidth="1.5" />
+          <line x1="138" y1="182" x2="138" y2="228" stroke="#475569" strokeWidth="5" />
+          <line x1="262" y1="182" x2="262" y2="228" stroke="#475569" strokeWidth="5" />
+
+          {/* Sweeping Row Arc toward Hip Pocket */}
+          <path d="M 252 196 Q 232 164 204 144" fill="none" stroke={volt} strokeWidth="1.8" strokeDasharray="4 4" opacity="0.7" />
+
+          {/* Support Arm & Bench Knee (far side) */}
+          <path d={buildSculptedLimbPath(shoulder, supportHand, 7, 4.5, 0.45, 1.5, 1.5)} fill={skinBack} stroke="#334155" strokeWidth="1" />
+          <path d={buildSculptedLimbPath(hip, supportKnee, 12.5, 8.5, 0.45, 3, 3)} fill={skinBack} stroke="#334155" strokeWidth="1" />
+          <path d={buildSculptedLimbPath(supportKnee, supportAnkle, 8, 5, 0.36, 2, 2)} fill={skinBack} stroke="#334155" strokeWidth="1" />
+
+          {/* Grounded Standing Leg */}
+          <path d={buildSculptedLimbPath(hip, standKnee, 14, 9.5, 0.45, 4.5, 4)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(standKnee, standAnkle, 9, 5.5, 0.35, 2, 4.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <SculptedShoe ankle={standAnkle} facing={1} />
+
+          {/* Neutral Horizontal Torso & Head */}
+          <SculptedHeadSide pos={head} facing={1} angleDeg={64} />
+          <path d={buildSculptedTorsoSide(hip, shoulder, 1, 0)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+
+          {/* Primary Single-Side Lat & Secondary Rear Delt */}
+          <ActiveMusclePatch bodyPath={latOverlay.bodyPath} fibers={latOverlay.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={rearDelt.bodyPath} fibers={rearDelt.fibers} role="secondary" intensity={tension} filterId={glowId} />
+
+          {/* Working Rowing Arm & Dumbbell */}
+          <path d={buildSculptedLimbPath(shoulder, pullElbow, 8.5, 6.5, 0.45, 2.5, 3)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(pullElbow, pullHand, 6.5, 4.5, 0.35, 2, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+          <rect x={pullHand.x - 14} y={pullHand.y - 6} width="28" height="12" rx="3" fill="#0F172A" stroke={volt} strokeWidth="2" />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={lerpVec(hip, shoulder, 0.56)} labelPos={{ x: 162, y: 66 }} text="主发力 · 单侧背阔肌" role="primary" align="right" />
+              <MuscleCallout anchor={pullElbow} labelPos={{ x: 294, y: 146 }} text="轨迹 · 肘部拉向髋部" role="secondary" align="left" />
+            </>
+          )}
+        </g>
+      );
+    }
+
+    case 'dead_bug': {
+      // Side-view supine Dead Bug anti-extension core drill on mat
+      const head = { x: 118, y: 196 };
+      const shoulder = { x: 154, y: 204 };
+      const hip = { x: 238, y: 206 };
+
+      // Stationary opposite arm & tabletop leg
+      const stillHand = { x: 154, y: 126 };
+      const stillKnee = { x: 238, y: 152 };
+      const stillAnkle = { x: 286, y: 152 };
+
+      // Moving diagonal arm (overhead extension) & leg (forward extension)
+      const moveHand = lerpVec({ x: 156, y: 126 }, { x: 76, y: 196 }, 1 - p);
+      const moveElbow = lerpVec({ x: 155, y: 164 }, { x: 114, y: 200 }, 1 - p);
+      const moveKnee = lerpVec({ x: 240, y: 152 }, { x: 294, y: 196 }, 1 - p);
+      const moveAnkle = lerpVec({ x: 288, y: 152 }, { x: 344, y: 202 }, 1 - p);
+
+      const coreAbs = buildMuscleOverlay(shoulder, hip, 0.16, 0.9, -1, 5.5, 9 + tension * 2.5);
+      const deepCore = buildMuscleOverlay(shoulder, hip, 0.42, 0.94, 1, 3, 5.5);
+
+      return (
+        <g>
+          {/* Exercise Mat */}
+          <rect x="44" y="218" width="332" height="10" rx="5" fill="#18202B" stroke="#334155" strokeWidth="1.5" />
+
+          {/* Diagonal Extension Guides */}
+          <path d="M 156 126 A 80 80 0 0 0 76 196" fill="none" stroke={volt} strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />
+          <path d="M 288 152 Q 324 166 344 202" fill="none" stroke={volt} strokeWidth="1.5" strokeDasharray="4 4" opacity="0.6" />
+
+          {/* Stationary Far-Side Limbs (Tabletop) */}
+          <path d={buildSculptedLimbPath(shoulder, stillHand, 7, 4.5, 0.45, 1.5, 1.5)} fill={skinBack} stroke="#334155" strokeWidth="1" />
+          <path d={buildSculptedLimbPath(hip, stillKnee, 12.5, 8.5, 0.45, 3, 3)} fill={skinBack} stroke="#334155" strokeWidth="1" />
+          <path d={buildSculptedLimbPath(stillKnee, stillAnkle, 8, 5, 0.35, 2, 3)} fill={skinBack} stroke="#334155" strokeWidth="1" />
+
+          {/* Supine Torso & Head (Lumbar Pressed Firmly to Mat) */}
+          <SculptedHeadSide pos={head} facing={1} angleDeg={-86} />
+          <path d={buildSculptedTorsoSide(hip, shoulder, -1, 0)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.15" />
+
+          {/* Active Deep Core & Lower-Back Lock */}
+          <ActiveMusclePatch bodyPath={coreAbs.bodyPath} fibers={coreAbs.fibers} role="primary" intensity={tension} filterId={glowId} />
+          <ActiveMusclePatch bodyPath={deepCore.bodyPath} fibers={deepCore.fibers} role="secondary" intensity={tension} filterId={glowId} />
+
+          {/* Moving Diagonal Arm & Leg */}
+          <path d={buildSculptedLimbPath(shoulder, moveElbow, 7.5, 5.5, 0.45, 2, 2)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.05" />
+          <path d={buildSculptedLimbPath(moveElbow, moveHand, 5.5, 4.2, 0.35, 1.5, 1.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1" />
+          <path d={buildSculptedLimbPath(hip, moveKnee, 13.5, 9, 0.45, 4.5, 3.5)} fill={shortsFill} stroke="#334155" strokeWidth="1.1" />
+          <path d={buildSculptedLimbPath(moveKnee, moveAnkle, 8.5, 5, 0.35, 2, 4.5)} fill={skinFill} stroke={bodyEdge} strokeWidth="1.1" />
+          <SculptedShoe ankle={moveAnkle} facing={1} angleDeg={lerp(-78, -14, p)} />
+
+          {showLabels && (
+            <>
+              <MuscleCallout anchor={lerpVec(shoulder, hip, 0.56)} labelPos={{ x: 204, y: 82 }} text="主发力 · 腹横肌抗伸展" role="primary" align="left" />
+              <MuscleCallout anchor={lerpVec(shoulder, hip, 0.72)} labelPos={{ x: 108, y: 112 }} text="要点 · 下腰全程压贴垫面" role="secondary" align="right" />
+            </>
+          )}
+        </g>
+      );
+    }
   }
 }
 
 export const BiomechanicalAnimator: React.FC<BiomechanicalAnimatorProps> = ({
   exercise,
   compact = false,
+  hideAvatarButton = false,
 }) => {
+  const { profile, physique, onOpenProfileModal } = useAthlete();
+  const rawUid = useId();
+  const uid = rawUid.replace(/:/g, '');
   const prefersReducedMotion = useMemo(() => {
     if (typeof window === 'undefined') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1565,7 +2405,37 @@ export const BiomechanicalAnimator: React.FC<BiomechanicalAnimatorProps> = ({
 
   const tempoLabel = exercise.tempo.join('-');
   const activationPct = Math.round(phaseState.tension * 100);
-  const glowId = `muscle-glow-${exercise.id}`;
+  const glowId = `muscle-glow-${uid}`;
+  const skinGradId = `bodySkinGrad-${uid}`;
+  const skinDarkGradId = `bodySkinDarkGrad-${uid}`;
+  const gridId = `grid-${uid}`;
+  const spotId = `studioSpot-${uid}`;
+
+  const skinStops = profile.useCustomSkinTone
+    ? {
+        light: shadeHex(profile.skinToneHex, 1.08),
+        mid: shadeHex(profile.skinToneHex, 0.84),
+        dark: shadeHex(profile.skinToneHex, 0.56),
+        farLight: shadeHex(profile.skinToneHex, 0.7),
+        farDark: shadeHex(profile.skinToneHex, 0.42),
+      }
+    : {
+        light: '#475569',
+        mid: '#2A3443',
+        dark: '#161D28',
+        farLight: '#334155',
+        farDark: '#111827',
+      };
+
+  const renderAppearance: RenderAppearance = {
+    avatarDataUrl: profile.avatarDataUrl,
+    muscleScale: physique.muscleScale,
+    torsoScale: physique.torsoScale,
+    definition: physique.definition,
+    skinGradUrl: `url(#${skinGradId})`,
+    skinDarkGradUrl: `url(#${skinDarkGradId})`,
+    clipPrefix: uid,
+  };
 
   return (
     <div className="rounded-xl border border-white/10 bg-[#0D1117] overflow-hidden">
@@ -1576,6 +2446,10 @@ export const BiomechanicalAnimator: React.FC<BiomechanicalAnimatorProps> = ({
             <span>生物力学发力动画</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums text-slate-300">节拍 {tempoLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums text-[#C6F600]">
+              Lv.{physique.levelNumber} {physique.title}
+            </span>
           </div>
           <div className="mt-0.5 flex items-baseline gap-2.5">
             <span className="text-sm font-semibold text-[#C6F600]">{phaseState.phaseTitle}</span>
@@ -1616,18 +2490,18 @@ export const BiomechanicalAnimator: React.FC<BiomechanicalAnimatorProps> = ({
           aria-label={`${exercise.name} 真实比例人体与发力肌群动态导引`}
         >
           <defs>
-            <pattern id={`grid-${exercise.id}`} width="28" height="28" patternUnits="userSpaceOnUse">
+            <pattern id={gridId} width="28" height="28" patternUnits="userSpaceOnUse">
               <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#161E29" strokeWidth="0.8" />
             </pattern>
-            {/* Sculpted studio rim-lit body gradients */}
-            <linearGradient id="bodySkinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#475569" />
-              <stop offset="48%" stopColor="#2A3443" />
-              <stop offset="100%" stopColor="#161D28" />
+            {/* Studio rim-lit body gradients (metallic slate or user-sampled skin tone) */}
+            <linearGradient id={skinGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={skinStops.light} />
+              <stop offset="48%" stopColor={skinStops.mid} />
+              <stop offset="100%" stopColor={skinStops.dark} />
             </linearGradient>
-            <linearGradient id="bodySkinDarkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#334155" />
-              <stop offset="100%" stopColor="#111827" />
+            <linearGradient id={skinDarkGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={skinStops.farLight} />
+              <stop offset="100%" stopColor={skinStops.farDark} />
             </linearGradient>
             {/* Soft anatomical glow for active muscle fibers */}
             <filter id={glowId} x="-35%" y="-35%" width="170%" height="170%">
@@ -1637,23 +2511,22 @@ export const BiomechanicalAnimator: React.FC<BiomechanicalAnimatorProps> = ({
                 <feMergeNode in="SourceGraphic" />
               </feMerge>
             </filter>
+            <radialGradient id={spotId} cx="50%" cy="15%" r="65%">
+              <stop offset="0%" stopColor="#1E293B" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#0B0E13" stopOpacity="0" />
+            </radialGradient>
           </defs>
 
-          <rect width="420" height="245" fill={`url(#grid-${exercise.id})`} />
-
-          {/* Subtle overhead gym studio rim spotlight */}
-          <radialGradient id="studioSpot" cx="50%" cy="15%" r="65%">
-            <stop offset="0%" stopColor="#1E293B" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#0B0E13" stopOpacity="0" />
-          </radialGradient>
-          <rect width="420" height="245" fill="url(#studioSpot)" />
+          <rect width="420" height="245" fill={`url(#${gridId})`} />
+          <rect width="420" height="245" fill={`url(#${spotId})`} />
 
           {renderPatternScene(
             exercise.animationPattern,
             phaseState.progress,
             phaseState.tension,
             showLabels,
-            glowId
+            glowId,
+            renderAppearance
           )}
         </svg>
 
@@ -1743,8 +2616,28 @@ export const BiomechanicalAnimator: React.FC<BiomechanicalAnimatorProps> = ({
             }`}
           >
             {showLabels ? <Eye className="w-3.5 h-3.5 text-[#C6F600]" /> : <EyeOff className="w-3.5 h-3.5" />}
-            <span>肌群标注</span>
+            <span>标注</span>
           </button>
+
+          {!hideAvatarButton && (
+            <button
+              type="button"
+              onClick={onOpenProfileModal}
+              className="min-h-[40px] px-2.5 rounded-lg border border-white/12 bg-[#191F27] text-xs font-medium text-slate-200 hover:border-[#C6F600]/50 hover:text-[#C6F600] flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+              title="导入本人头像并查看坚持训练后的体格进化"
+            >
+              {profile.avatarDataUrl ? (
+                <img
+                  src={profile.avatarDataUrl}
+                  alt="本人头像"
+                  className="w-5 h-5 rounded-full object-cover border border-[#C6F600]"
+                />
+              ) : (
+                <User className="w-3.5 h-3.5 text-[#C6F600]" />
+              )}
+              <span>{profile.avatarDataUrl ? '本人替身' : '换上本人头像'}</span>
+            </button>
+          )}
         </div>
 
         {/* 3-Stage Freeze Frame Scrubber */}

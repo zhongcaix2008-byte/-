@@ -2,14 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   EQUIPMENT_LABELS,
-  EXERCISES,
-  EXERCISE_MAP,
   MUSCLE_LABELS,
 } from '../data/exercises';
-import { DayPlan, MuscleGroup, PlannedExercise } from '../types/fitness';
+import { DayPlan, Exercise, MuscleGroup, PlannedExercise } from '../types/fitness';
 
 interface DayEditorModalProps {
   day: DayPlan | null;
+  allExercises: Exercise[];
+  exerciseMap: Record<string, Exercise>;
   onClose: () => void;
   onSave: (updatedDay: DayPlan) => void;
 }
@@ -26,6 +26,8 @@ const MUSCLE_FILTER_OPTIONS: Array<{ key: MuscleGroup | 'all'; label: string }> 
 
 export const DayEditorModal: React.FC<DayEditorModalProps> = ({
   day,
+  allExercises,
+  exerciseMap,
   onClose,
   onSave,
 }) => {
@@ -41,7 +43,7 @@ export const DayEditorModal: React.FC<DayEditorModalProps> = ({
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return EXERCISES.filter((ex) => {
+    return allExercises.filter((ex) => {
       if (muscleFilter !== 'all' && ex.muscleGroup !== muscleFilter) return false;
       if (!q) return true;
       return (
@@ -50,12 +52,12 @@ export const DayEditorModal: React.FC<DayEditorModalProps> = ({
         ex.primaryMuscles.some((m) => m.toLowerCase().includes(q))
       );
     });
-  }, [searchQuery, muscleFilter]);
+  }, [allExercises, searchQuery, muscleFilter]);
 
   if (!day) return null;
 
   const handleAddExercise = (exerciseId: string) => {
-    const ex = EXERCISE_MAP[exerciseId];
+    const ex = exerciseMap[exerciseId];
     if (!ex) return;
     setIsRestDay(false);
     if (title.trim() === '' || title === '恢复休息日') {
@@ -226,7 +228,7 @@ export const DayEditorModal: React.FC<DayEditorModalProps> = ({
                 ) : (
                   <div className="space-y-2.5">
                     {items.map((item, idx) => {
-                      const ex = EXERCISE_MAP[item.exerciseId];
+                      const ex = exerciseMap[item.exerciseId];
                       if (!ex) return null;
                       return (
                         <div

@@ -158,7 +158,7 @@ export const EXERCISES: Exercise[] = [
     restSeconds: 90,
     defaultWeight: 0,
     tempo: [3, 1, 1, 0],
-    animationPattern: 'bench_press',
+    animationPattern: 'parallel_dips',
     setup: [
       '双手撑于略宽于肩的双杠上，双臂伸直支撑，主动下压肩胛骨远离耳朵。',
       '躯干向前倾斜约 25°–30°，双膝微屈并轻微向后收腿以维持前倾重心。',
@@ -196,7 +196,7 @@ export const EXERCISES: Exercise[] = [
     defaultWeight: 100,
     tempo: [2, 1, 1, 1],
     concentricFirst: true,
-    animationPattern: 'rdl_deadlift',
+    animationPattern: 'conventional_deadlift',
     referenceImage: '/src/assets/images/form_deadlift_1798633068669.jpg',
     setup: [
       '双脚与髋同宽站立，杠铃杆正位于脚掌正中（足弓中点）上方，距小腿约 2–3cm。',
@@ -344,7 +344,7 @@ export const EXERCISES: Exercise[] = [
     defaultWeight: 0,
     tempo: [3, 0, 1, 1],
     concentricFirst: true,
-    animationPattern: 'lat_pulldown',
+    animationPattern: 'pull_up',
     setup: [
       '略宽于肩正握单杠，自然悬垂，双脚微交叉并收紧腹部与臀部呈「空心躯干（Hollow Body）」姿态。',
     ],
@@ -622,7 +622,7 @@ export const EXERCISES: Exercise[] = [
     defaultWeight: 15,
     tempo: [2, 0, 1, 1],
     concentricFirst: true,
-    animationPattern: 'cable_row',
+    animationPattern: 'face_pull',
     setup: [
       '将滑轮调至额头至上胸高度，安装双头麻绳，双手采用大拇指朝向自己的中性握法抓住绳结。',
       '后退两步拉紧绳索，双脚前后微错站稳，沉肩挺胸。',
@@ -655,7 +655,7 @@ export const EXERCISES: Exercise[] = [
     defaultWeight: 17.5,
     tempo: [3, 0, 1, 0],
     concentricFirst: true,
-    animationPattern: 'overhead_press',
+    animationPattern: 'seated_db_press',
     setup: [
       '椅背调至 80°–85°（微倾一格比完全 90° 更符合肩胛力学），背部与臀部贴实靠背。',
       '将哑铃举至耳侧，大臂向斜前方内收约 30°（肩胛平面），小臂垂直地面。',
@@ -722,7 +722,7 @@ export const EXERCISES: Exercise[] = [
     defaultWeight: 10,
     tempo: [3, 1, 1, 1],
     concentricFirst: true,
-    animationPattern: 'bicep_curl',
+    animationPattern: 'incline_curl',
     setup: [
       '将训练凳调至 45°–60° 上斜，仰靠凳面使双肩充分放松后垂，大臂自然垂直地面位于躯干后方。',
     ],
@@ -786,7 +786,7 @@ export const EXERCISES: Exercise[] = [
     defaultWeight: 17.5,
     tempo: [3, 1, 1, 0],
     concentricFirst: true,
-    animationPattern: 'tricep_pushdown',
+    animationPattern: 'overhead_tricep',
     setup: [
       '滑轮调至低位或中低位，背对龙门架呈弓箭步站稳，躯干前倾 30°，双手抓麻绳举过头顶。',
       '大臂贴近双耳固定指向斜前方，充分拉伸三头肌长头。',
@@ -853,7 +853,7 @@ export const EXERCISES: Exercise[] = [
     defaultWeight: 0,
     tempo: [2, 0, 1, 1],
     concentricFirst: true,
-    animationPattern: 'core_crunch',
+    animationPattern: 'hanging_leg_raise',
     setup: [
       '双手与肩同宽正握单杠稳定悬垂（可配合助力带避免前臂先力竭），沉肩控制身体不前后摇摆。',
     ],
@@ -870,8 +870,191 @@ export const EXERCISES: Exercise[] = [
       },
     ],
   },
+  // ==================== 新增单侧 / 臀部 / 核心强化 ====================
+  {
+    id: 'bulgarian-split-squat',
+    name: '保加利亚分腿蹲',
+    englishName: 'Bulgarian Split Squat',
+    muscleGroup: 'legs',
+    primaryMuscles: ['股四头肌', '臀大肌'],
+    secondaryMuscles: ['臀中肌', '腘绳肌', '核心稳定肌'],
+    equipment: 'dumbbell',
+    difficulty: 'intermediate',
+    recommendedSets: 3,
+    recommendedReps: '8-12/侧',
+    restSeconds: 90,
+    defaultWeight: 15,
+    tempo: [3, 1, 1, 0],
+    animationPattern: 'bulgarian_split_squat',
+    setup: [
+      '背对平凳站立约两步半距离，后脚脚背轻搭凳面，仅作平衡支撑。',
+      '双手持哑铃自然垂于体侧，上身略微前倾约 10°–15°（前倾略多更侧重臀部）。',
+      '前脚全脚掌踩实，膝盖方向始终对准第二脚趾。',
+    ],
+    execution: [
+      '吸气屈髋屈膝垂直略向后下方坐下，直到前腿大腿平行地面或略低于水平。',
+      '底端停顿 1 秒感受前侧臀腿张力，避免后腿过度借力蹬起。',
+      '前脚掌中心与脚跟发力垂直推起，完成一侧全部次数后再换腿。',
+    ],
+    breathing: '控制下蹲阶段平稳吸气，前腿发力站起至中上段呼气。',
+    mistakes: [
+      {
+        wrong: '前后脚站距过窄导致前脚跟离地，或前膝剧烈内扣。',
+        fix: '适当向前挪动半脚距离，下蹲时主动轻微外展膝盖对齐脚尖方向。',
+      },
+      {
+        wrong: '后腿脚背拼命发力推蹬，重心全部落在后脚。',
+        fix: '将 80% 以上体重集中在支撑前腿，把后脚仅当成轻触平衡点。',
+      },
+    ],
+  },
+  {
+    id: 'barbell-hip-thrust',
+    name: '杠铃臀推',
+    englishName: 'Barbell Hip Thrust',
+    muscleGroup: 'legs',
+    primaryMuscles: ['臀大肌'],
+    secondaryMuscles: ['腘绳肌', '核心腹横肌'],
+    equipment: 'barbell',
+    difficulty: 'beginner',
+    recommendedSets: 4,
+    recommendedReps: '8-12',
+    restSeconds: 90,
+    defaultWeight: 60,
+    tempo: [2, 0, 1, 1],
+    concentricFirst: true,
+    animationPattern: 'barbell_hip_thrust',
+    setup: [
+      '上背肩胛骨下缘靠稳在平凳边缘，杠铃套上厚护垫稳放于髋折痕处。',
+      '双脚与肩同宽踩实，顶起时确保小腿与地面呈 90° 垂直。',
+      '下巴微收（目光看向前方），保持肋骨下沉避免腰椎超伸。',
+    ],
+    execution: [
+      '脚跟发力配合骨盆轻微后倾，以臀大肌主导将髋部爆发顶起至躯干与大腿呈水平直线。',
+      '顶峰用力夹紧臀部停顿 1 秒，确保腰部无反弓挤压感。',
+      '保持躯干整体刚性以 2 秒可控下放，下放到底部后继续下一次顶髋。',
+    ],
+    breathing: '顶髋向上发力至顶峰用力呼气挤压臀部，下放还原时吸气。',
+    mistakes: [
+      {
+        wrong: '过度挺腰仰头顶起，导致下背部酸痛而臀部无感。',
+        fix: '全程保持下巴微收、肋骨锁紧，将胸腔与骨盆视作一整块刚性木板同步起落。',
+      },
+      {
+        wrong: '双脚离臀部过近或过远（过近偏股四头肌，过远偏腘绳肌抽筋）。',
+        fix: '微调脚距使顶峰位置小腿严格垂直于地面。',
+      },
+    ],
+  },
+  {
+    id: 'single-arm-dumbbell-row',
+    name: '单臂哑铃划船',
+    englishName: 'Single-Arm Dumbbell Row',
+    muscleGroup: 'back',
+    primaryMuscles: ['背阔肌单侧', '大圆肌'],
+    secondaryMuscles: ['菱形肌', '三角肌后束', '肱二头肌'],
+    equipment: 'dumbbell',
+    difficulty: 'beginner',
+    recommendedSets: 3,
+    recommendedReps: '10-12/侧',
+    restSeconds: 75,
+    defaultWeight: 22.5,
+    tempo: [2, 0, 1, 1],
+    concentricFirst: true,
+    animationPattern: 'single_arm_row',
+    setup: [
+      '一手与同侧膝盖稳支撑于平凳，另一侧脚向外后方踩稳，躯干近乎平行地面。',
+      '脊柱保持中立不塌腰、不旋转骨盆，持铃侧肩膀自然下沉打开背阔肌。',
+    ],
+    execution: [
+      '以手肘为引导，沿着弧线将哑铃向「同侧髋部口袋」方向拉起（非垂直向上拉向胸口）。',
+      '拉至大臂与躯干齐平后顶峰挤压背阔肌停顿 1 秒。',
+      '以 2 秒缓慢下放至背阔肌充分拉伸，避免耸肩或躯干剧烈拧转借力。',
+    ],
+    breathing: '后拉发力至顶峰呼气，可控下放充分拉伸背阔肌时吸气。',
+    mistakes: [
+      {
+        wrong: '将哑铃笔直向上拉到腋下，导致肱二头肌与斜方肌上束接管发力。',
+        fix: '记住「拉向裤兜」弧线轨迹，让手肘贴近体侧斜向后上方滑动。',
+      },
+    ],
+  },
+  {
+    id: 'dead-bug-core',
+    name: '死虫核心抗伸展',
+    englishName: 'Dead Bug Anti-Extension',
+    muscleGroup: 'core',
+    primaryMuscles: ['腹横肌', '腹直肌'],
+    secondaryMuscles: ['腹内斜肌', '髋屈肌稳定'],
+    equipment: 'bodyweight',
+    difficulty: 'beginner',
+    recommendedSets: 3,
+    recommendedReps: '12-16',
+    restSeconds: 60,
+    defaultWeight: 0,
+    tempo: [3, 1, 2, 0],
+    animationPattern: 'dead_bug',
+    setup: [
+      '仰卧于瑜伽垫，双臂垂直指向天花板，双腿抬起使髋膝各呈 90°（桌面位）。',
+      '骨盆轻微后倾，让整个下腰部严密压贴垫面，消除腰下空隙。',
+    ],
+    execution: [
+      '缓慢呼气的同时，将对侧手臂向头顶后方延伸、对侧腿向前下方伸直离地约 10cm。',
+      '全程死锁下腰部不离垫，在最大伸展位停顿 1 秒感受深层腹壁绷紧。',
+      '吸气控制还原至桌面位，交替完成另一侧对角伸展。',
+    ],
+    breathing: '手脚向外伸展时缓慢拉长呼气（像吹熄蜡烛），收紧肋骨与下腹，还原时吸气。',
+    mistakes: [
+      {
+        wrong: '腿放得太低导致下腰拱起离开地面，腰椎承受剪切压力。',
+        fix: '一旦感觉下腰要离开垫面就停止下放角度，优先保住「下腰贴地」而非追求腿贴地。',
+      },
+    ],
+  },
 ];
 
 export const EXERCISE_MAP: Record<string, Exercise> = Object.fromEntries(
   EXERCISES.map((ex) => [ex.id, ex])
 );
+
+export function getRecommendedCameraAngle(exercise: Exercise): string {
+  switch (exercise.animationPattern) {
+    case 'back_squat':
+    case 'conventional_deadlift':
+    case 'rdl_deadlift':
+    case 'bulgarian_split_squat':
+    case 'barbell_hip_thrust':
+      return '侧前方 45° 或正侧面约 2 米全身入镜，清晰展示脊柱中立、膝踝轨迹与髋角';
+    case 'bench_press':
+    case 'incline_press':
+    case 'parallel_dips':
+      return '平凳斜前方 45°（略高于胸线）入镜，观察杠铃/哑铃轨迹与手肘内收角度';
+    case 'barbell_row':
+    case 'cable_row':
+    case 'single_arm_row':
+      return '正侧面 1.8 米全身入镜，重点观察背部平直度、躯干倾角与肘部后拉路线';
+    case 'lat_pulldown':
+    case 'pull_up':
+    case 'lateral_raise':
+    case 'chest_fly':
+    case 'overhead_press':
+    case 'seated_db_press':
+      return '正前方或正后方 1.8–2.2 米上半身入镜，便于评估双肩对称性、沉肩与肘部高度';
+    case 'face_pull':
+    case 'bicep_curl':
+    case 'incline_curl':
+    case 'tricep_pushdown':
+    case 'overhead_tricep':
+      return '侧前方 45° 上半身入镜，清晰观察大臂固定与肘关节稳定度';
+    case 'leg_press':
+    case 'leg_extension':
+    case 'leg_curl':
+      return '器械正侧面 1.5–2 米入镜，观察膝关节行程与骨盆贴靠稳定性';
+    case 'core_crunch':
+    case 'hanging_leg_raise':
+    case 'dead_bug':
+      return '正侧面 1.8 米全身入镜，清晰评估脊柱卷曲幅度或下腰贴地稳定性';
+    default:
+      return '侧前方 45° 全身入镜，保证光线充足且主体居中';
+  }
+}
